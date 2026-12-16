@@ -91,7 +91,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Lets Focus Lock see when a distracting app opens."
+                    android:text="@string/setup_usage_description"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -146,7 +146,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Lets Focus Lock show the lock screen."
+                    android:text="@string/setup_overlay_description"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -164,7 +164,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="🛡️ Focus Lock never reads your messages, photos or what you type. It only checks which app is open."
+        android:text="@string/setup_privacy_note"
         android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 

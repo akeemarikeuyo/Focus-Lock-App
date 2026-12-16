@@ -8,6 +8,7 @@ import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.Tool
+import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.Dispatchers
@@ -46,9 +47,57 @@ object FocusCoach {
         optionalParameters = listOf("start_date", "start_time"),
     )
 
+    /** Role names Gemini expects in a multi-turn request. */
+    const val ROLE_USER = "user"
+    const val ROLE_MODEL = "model"
+
+    /**
+     * Recent chat as alternating (role, text) turns, as Gemini expects: starts with a user turn,
+     * and back-to-back messages from the same side are joined into one turn.
+     */
+    fun buildHistory(recentMessages: List<ChatMessage>, maxCharsPerMessage: Int = 300): List<Pair<String, String>> {
+        val turns = ArrayList<Pair<String, String>>()
+        for (m in recentMessages) {
+            val text = m.text.trim().take(maxCharsPerMessage)
+            if (text.isEmpty() || text == ChatHistory.THINKING) continue
+            val role = if (m.isUser) ROLE_USER else ROLE_MODEL
+            if (turns.isEmpty() && role == ROLE_MODEL) continue
+            if (turns.isNotEmpty() && turns.last().first == role) {
+                turns[turns.size - 1] = role to (turns.last().second + "\n" + text)
+            } else {
+                turns += role to text
+            }
+        }
+        // The new user message follows, so the history must end on a model turn.
+        if (turns.isNotEmpty() && turns.last().first == ROLE_USER) turns.removeAt(turns.size - 1)
+        return turns
+    }
+
+    fun systemPrompt(coachName: String, userName: String, blockedCount: Int, streakDays: Int, now: Date): String {
+        val currentDate = SimpleDateFormat("yyyy-MM-dd (EEEE)", Locale.US).format(now)
+        // The time is needed for requests like "block for 2 hours" or "until midnight".
+        val currentTime = SimpleDateFormat("HH:mm", Locale.US).format(now)
+        return """
+            You are "$coachName", the accountability coach inside the omaLOCK app blocker.
+            CURRENT DATE: $currentDate
+            CURRENT TIME: $currentTime (24-hour, user's local time)
+            User name: $userName
+            Distractions blocked so far: $blockedCount
+            Current focus streak: $streakDays day(s)
+
+            INSTRUCTIONS:
+            1. If the user chats normally, reply with short, punchy advice.
+            2. If the user asks to schedule or block apps, call the schedule_focus_block tool
+               instead of replying with text. Infer the 'reason' from their message; if unsure, use 'Focus'.
+               Only set start_date/start_time if the user asked for a later start; otherwise leave them out.
+            3. Use the earlier turns for context, but answer the latest user message.
+        """.trimIndent()
+    }
+
     // Requests go through Firebase AI Logic: the Gemini key stays in the Firebase project,
-    // never in the app, and each call is verified with App Check.
-    private val model by lazy {
+    // never in the app, and each call is verified with App Check. The model is built per request
+    // because the system instruction carries the current date/time and the user's stats.
+    private fun model(systemText: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             // gemini-3.8-flash / gemini-flash-latest hung until server timeout for this project
             // (Nov 2026); gemini-3.5-flash answers in ~9s and handles the scheduling tool correctly.
@@ -60,12 +109,13 @@ object FocusCoach {
                 thinkingConfig = thinkingConfig { thinkingBudget = 0 }
             },
             tools = listOf(Tool.functionDeclarations(listOf(scheduleBlockFunction))),
+            systemInstruction = content { text(systemText) },
             // Fail fast instead of leaving the user on "Thinking..." for minutes.
             requestOptions = RequestOptions(timeoutInMillis = 30_000),
         )
-    }
 
     suspend fun getAdvice(
+        coachName: String,
         userMessage: String,
         userName: String,
         blockedCount: Int,
@@ -74,38 +124,11 @@ object FocusCoach {
     ): CoachResponse {
         return withContext(Dispatchers.IO) {
             try {
-                val now = Date()
-                val currentDate = SimpleDateFormat("yyyy-MM-dd (EEEE)", Locale.US).format(now)
-                // The time is needed for requests like "block for 2 hours" or "until midnight".
-                val currentTime = SimpleDateFormat("HH:mm", Locale.US).format(now)
+                val system = systemPrompt(coachName, userName, blockedCount, streakDays, Date())
+                val turns = buildHistory(recentMessages).map { (role, text) -> content(role) { text(text) } } +
+                    content(ROLE_USER) { text(userMessage) }
 
-                val conversation = if (recentMessages.isEmpty()) "(none)" else
-                    recentMessages.joinToString("\n") { m ->
-                        (if (m.isUser) "User: " else "FocusCoach: ") + m.text.take(300)
-                    }
-
-                val prompt = """
-                    System: You are "FocusCoach".
-                    CURRENT DATE: $currentDate
-                    CURRENT TIME: $currentTime (24-hour, user's local time)
-                    User Name: $userName
-                    Distractions blocked so far: $blockedCount
-                    Current focus streak: $streakDays day(s)
-
-                    INSTRUCTIONS:
-                    1. If the user chats normally, reply with short, punchy advice.
-                    2. If the user asks to schedule or block apps, call the schedule_focus_block tool
-                       instead of replying with text. Infer the 'reason' from their message; if unsure, use 'Focus'.
-                       Only set start_date/start_time if the user asked for a later start; otherwise leave them out.
-                    3. Use the recent conversation for context, but answer the latest User Input.
-
-                    RECENT CONVERSATION:
-                    $conversation
-
-                    User Input: "$userMessage"
-                """.trimIndent()
-
-                val response = model.generateContent(prompt)
+                val response = model(system).generateContent(turns.first(), *turns.drop(1).toTypedArray())
 
                 val scheduleCall = response.functionCalls.firstOrNull { it.name == "schedule_focus_block" }
                 if (scheduleCall != null) {

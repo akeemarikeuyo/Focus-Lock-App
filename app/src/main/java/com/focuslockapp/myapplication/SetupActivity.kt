@@ -1,9 +1,6 @@
 package com.focuslockapp.myapplication
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
@@ -66,25 +63,17 @@ class SetupActivity : AppCompatActivity() {
 
     private fun openUsageAccess() {
         hint()
-        // Many phones jump straight to our entry with the package URI; fall back to the list.
-        val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).setData(Uri.parse("package:$packageName"))
-        if (!tryStart(direct)) tryStart(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        SetupPermissions.openFirst(this, SetupPermissions.usageAccessIntents(this))
     }
 
     private fun openOverlay() {
         hint()
-        val direct = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).setData(Uri.parse("package:$packageName"))
-        if (!tryStart(direct)) tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+        SetupPermissions.openFirst(this, SetupPermissions.overlayIntents(this))
     }
 
     private fun hint() {
-        Toast.makeText(this, "Find \"Focus Lock App\", switch it on, then come back", Toast.LENGTH_LONG).show()
-    }
-
-    private fun tryStart(intent: Intent): Boolean = try {
-        startActivity(intent); true
-    } catch (e: Exception) {
-        false
+        // Must match the label users see in Android Settings, which is the app name.
+        Toast.makeText(this, getString(R.string.setup_find_app_hint, getString(R.string.app_name)), Toast.LENGTH_LONG).show()
     }
 
     companion object {

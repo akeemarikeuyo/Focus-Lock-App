@@ -1,15 +1,12 @@
 package com.focuslockapp.myapplication
 
 import android.app.Application
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.pm.ApplicationInfo
-import android.os.Build
 import android.util.Log
-import com.google.firebase.messaging.FirebaseMessaging
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.RequestConfiguration
 import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 
 class FocusLockApp : Application() {
     override fun onCreate() {
@@ -20,37 +17,29 @@ class FocusLockApp : Application() {
 
         // Debug builds only: mark the developer's own phones as AdMob test devices so tapping or
         // viewing ads while testing can't be flagged as invalid traffic. Release builds rely on
-        // the test devices registered in the AdMob console instead (Google asks that this code
-        // not ship in production).
+        // the test devices registered in the AdMob console instead.
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (isDebuggable) {
             MobileAds.setRequestConfiguration(
-                RequestConfiguration.Builder()
-                    .setTestDeviceIds(ADMOB_TEST_DEVICES)
-                    .build()
+                RequestConfiguration.Builder().setTestDeviceIds(ADMOB_TEST_DEVICES).build()
             )
         }
+        // Start the Ads SDK once, in the background — only if consent is already known.
+        // Otherwise the first screen gathers consent first (AdsConsent.gather).
+        if (AdsConsent.canRequestAds(this)) AdsConsent.initializeMobileAds(this)
 
-        // Daily reminder: every install joins the FCM topic automatically. Users opt out by
-        // turning off the "Daily Focus Reminders" channel in the app's notification settings.
-        createReminderChannel()
-        FocusMessagingService.subscribe()
+        // Channels must exist before the first notification (or push) arrives.
+        ReminderNotifier.createChannel(this)
+        FocusState.createAlertChannel(this)
+
+        // On-device daily reminder (KEEP: doesn't push back a pending run).
+        DailyReminderWorker.schedule(this, replace = false)
+        FocusMessagingService.subscribeIfNeeded(this)
         if (isDebuggable) {
             FirebaseMessaging.getInstance().token.addOnSuccessListener {
                 Log.d("FocusMessaging", "FCM token (debug only): $it")
             }
         }
-    }
-
-    /** Must exist before the first push arrives, or Android files it under "Miscellaneous". */
-    private fun createReminderChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val channel = NotificationChannel(
-            FocusMessagingService.REMINDER_CHANNEL_ID,
-            "Daily Focus Reminders",
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply { description = "One motivational check-in each morning" }
-        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }
 
     private companion object {

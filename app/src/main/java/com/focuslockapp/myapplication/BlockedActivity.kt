@@ -1,14 +1,13 @@
 package com.focuslockapp.myapplication
 
-import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import java.util.Calendar
 
 class BlockedActivity : AppCompatActivity() {
 
@@ -16,7 +15,12 @@ class BlockedActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         // 1. Remove animation so the red screen appears INSTANTLY
-        overridePendingTransition(0, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
 
         setContentView(R.layout.activity_blocked)
         // Always dark red, so always light status/nav bar icons (even in light mode).
@@ -38,7 +42,7 @@ class BlockedActivity : AppCompatActivity() {
 
         // Which lock is this? A coach lock carries its own name ("Study", "Sleep"...).
         val modeName = if (FocusState.isAiLockActive(this)) {
-            FocusState.prefs(this).getString(FocusState.KEY_AI_REASON, null) ?: "Focus"
+            FocusState.aiLockReason(this)
         } else "Focus"
         findViewById<TextView>(R.id.tvBlockedMode).text = "${modeName.uppercase()} MODE"
 
@@ -83,23 +87,17 @@ class BlockedActivity : AppCompatActivity() {
      * time, so a coach lock ending at 18:00 could show "11h remaining".)
      */
     private fun remainingMinutes(): Int {
-        val prefs = FocusState.prefs(this)
         val now = System.currentTimeMillis()
         var minutes = 0
 
         if (FocusState.isAiLockActive(this, now)) {
-            val endMillis = prefs.getLong(FocusState.KEY_AI_END, now)
-            minutes = ((endMillis - now + 59_999) / 60_000).toInt()
+            minutes = ((FocusState.aiLockEndMillis(this) - now + 59_999) / 60_000).toInt()
         }
 
-        if (FocusState.isManualBlockingNow(this)) {
-            val endHour = prefs.getInt(FocusState.KEY_END_HOUR, FocusState.DEFAULT_END_HOUR)
-            val endMin = prefs.getInt(FocusState.KEY_END_MIN, 0)
-            val calendar = Calendar.getInstance()
-            val currentInMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-            var manualMinutes = (endHour * 60 + endMin) - currentInMinutes
-            if (manualMinutes <= 0) manualMinutes += 24 * 60 // crosses midnight
-            minutes = maxOf(minutes, manualMinutes)
+        if (FocusState.isManualBlockingNow(this, now)) {
+            // null = "always on until stopped"
+            val end = FocusState.manualEndMillis(this, now) ?: return 24 * 60
+            minutes = maxOf(minutes, ((end - now + 59_999) / 60_000).toInt())
         }
         return minutes
     }

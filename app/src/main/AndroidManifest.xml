@@ -48,6 +48,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ChatActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize">
@@ -79,14 +83,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <!-- Clock / time zone changes move the next lock start and the reminder time. -->
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <!-- "Alarms & reminders" granted or revoked: switch between sleeping and polling. -->
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
         <receiver android:name=".AutoStopReceiver" android:exported="false" />
         <receiver android:name=".FocusWakeReceiver" android:exported="false" />
 
-        <!-- Daily reminder push (FCM topic "daily_reminder"). Shown by the system when the app is
-             in the background; FocusMessagingService shows it when the app is open. -->
+        <!-- Backup reminder push (FCM topic "daily_reminder_v2", data messages). The daily reminder
+             itself is scheduled on the device by DailyReminderWorker. -->
         <service
             android:name=".FocusMessagingService"
             android:exported="false">
@@ -108,7 +117,7 @@
             android:name=".FocusTileService"
             android:exported="true"
             android:icon="@drawable/ic_notification"
-            android:label="Focus Lock"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

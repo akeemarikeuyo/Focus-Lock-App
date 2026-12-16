@@ -37,7 +37,7 @@ class FocusTileService : TileService() {
         val manual = FocusState.isManualActive(this)
         val ai = FocusState.isAiLockPendingOrActive(this)
         tile.state = if (manual || ai) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Focus Lock"
+        tile.label = getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
                 ai -> "Coach lock"

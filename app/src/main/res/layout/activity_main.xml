@@ -29,7 +29,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Focus Lock"
+                android:text="@string/app_name"
                 android:textColor="@color/text_primary"
                 android:textSize="26sp"
                 android:textStyle="bold" />
@@ -42,6 +42,16 @@
                 android:contentDescription="Chat with AI Coach"
                 android:text="AI Coach"
                 app:icon="@drawable/ic_sparkles" />
+
+            <ImageButton
+                android:id="@+id/btnSettings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/settings"
+                android:src="@drawable/ic_settings"
+                app:tint="@color/text_primary" />
         </LinearLayout>
 
         <!-- Stats (tap to share) -->
@@ -217,7 +227,7 @@
             android:textColorHint="@color/text_secondary"
             android:textSize="14sp" />
 
-        <ListView
+        <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/appList"
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -225,8 +235,7 @@
             android:layout_marginBottom="10dp"
             android:background="@drawable/bg_rounded_card"
             android:clipToOutline="true"
-            android:divider="@color/divider"
-            android:dividerHeight="1dp" />
+            android:scrollbars="vertical" />
 
         <!-- Schedule -->
         <LinearLayout

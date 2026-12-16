@@ -2,177 +2,184 @@ package com.focuslockapp.myapplication
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-// 🔥 ADDED IMPORT
+import androidx.core.content.ContextCompat
 import com.google.firebase.analytics.FirebaseAnalytics
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
+/**
+ * Foreground service that sends the user to the block screen when a blocked app comes to the
+ * front. Battery rules:
+ *  - Screen off: no checks at all (nothing can be opened).
+ *  - Inside a lock window: check every 500 ms.
+ *  - Waiting for a window (only when exact alarms aren't allowed): check every 30 s and don't
+ *    read usage events at all.
+ */
 class BlockerService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var blockedPackages: List<String> = ArrayList()
-    private var isRunning = false
+    private var blockedPackages: Set<String> = emptySet()
+    private var loopScheduled = false
 
-    // Foreground-app detection state: seeded once from a stats snapshot, then
-    // kept current via cheap incremental UsageEvents queries (see checkAndBlock).
+    // Foreground-app detection: seeded from a stats snapshot, then kept current via cheap
+    // incremental UsageEvents queries. Re-seeded whenever checking resumes.
     private var currentForegroundApp: String? = null
     private var lastEventCheckTime = 0L
+    private var wasBlocking = false
 
-    // 🔥 ADDED VARIABLE
     private lateinit var firebaseAnalytics: FirebaseAnalytics
-
-    // Default times (match the home screen's defaults)
-    private var startHour = FocusState.DEFAULT_START_HOUR; private var startMin = 0
-    private var endHour = FocusState.DEFAULT_END_HOUR; private var endMin = 0
     private var lastMarkedFocusDay: String? = null
-    private var repeatDaily = true
-    private var manualBlockActivationDate: String? = null
 
-    // 🔴 THE AUTOMATIC KILL LIST
-    private val SOCIAL_PACKAGES = listOf(
-        "com.instagram.android",       // Instagram
-        "com.facebook.katana",         // Facebook
-        "com.zhiliaoapp.musically",    // TikTok
-        "com.ss.android.ugc.trill",    // TikTok (Global)
-        "com.snapchat.android",        // Snapchat
-        "com.twitter.android",         // X (Twitter)
-        "com.reddit.frontpage",        // Reddit
-        "com.google.android.youtube",  // YouTube
-        "com.netflix.mediaclient",     // Netflix
-        "com.discord"                  // Discord
-    )
-
-    override fun onBind(intent: Intent?): IBinder? {
-        return null
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> pauseLoop()
+                Intent.ACTION_SCREEN_ON -> {
+                    reseedForegroundApp()
+                    resumeLoop()
+                }
+            }
+        }
     }
+
+    override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-
-        // 🔥 ADDED INITIALIZATION
+        isRunning = true
         firebaseAnalytics = FirebaseAnalytics.getInstance(this)
-
         loadConfigFromPrefs()
+        reseedForegroundApp()
 
-        // Seed the current foreground app once from a stats snapshot so a service
-        // (re)start doesn't miss an app the user is already sitting inside of —
-        // after this, checkAndBlock() tracks foreground changes via UsageEvents only.
-        currentForegroundApp = queryCurrentForegroundAppFromStats()
-        lastEventCheckTime = System.currentTimeMillis()
-    }
-
-    private fun queryCurrentForegroundAppFromStats(): String? {
-        val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val time = System.currentTimeMillis()
-        val stats = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 60000, time)
-        return stats?.maxByOrNull { it.lastTimeUsed }?.packageName
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        // Screen broadcasts are system-only; NOT_EXPORTED keeps other apps from sending them.
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundService()
-
+        startForegroundWithNotification()
         // Everything is saved to prefs before the service is started (see FocusState), so the
         // service restarts identically after a reboot, an app update or a tile tap.
         loadConfigFromPrefs()
-
-        if (!isRunning) {
-            isRunning = true
-            handler.post(checkRunnable)
-        }
-
+        if (isScreenInteractive()) resumeLoop()
         return START_STICKY
     }
 
     private fun loadConfigFromPrefs() {
-        val prefs = getSharedPreferences("FocusPrefs", Context.MODE_PRIVATE)
-        val savedSet = prefs.getStringSet("saved_apps", emptySet()) ?: emptySet()
-        blockedPackages = savedSet.toList()
+        blockedPackages = FocusState.prefs(this).getStringSet(FocusState.KEY_SAVED_APPS, emptySet())?.toSet() ?: emptySet()
+    }
 
-        startHour = prefs.getInt("START_HOUR", FocusState.DEFAULT_START_HOUR)
-        startMin = prefs.getInt("START_MIN", 0)
-        endHour = prefs.getInt("END_HOUR", FocusState.DEFAULT_END_HOUR)
-        endMin = prefs.getInt("END_MIN", 0)
-        repeatDaily = prefs.getBoolean("REPEAT_DAILY", false)
-        manualBlockActivationDate = prefs.getString("MANUAL_BLOCK_ACTIVATION_DATE", null)
+    private fun isScreenInteractive(): Boolean =
+        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
+
+    private fun resumeLoop() {
+        if (loopScheduled) return
+        loopScheduled = true
+        handler.post(checkRunnable)
+    }
+
+    private fun pauseLoop() {
+        loopScheduled = false
+        handler.removeCallbacks(checkRunnable)
     }
 
     private val checkRunnable = object : Runnable {
         override fun run() {
-            // We run logic every 500ms
-            checkAndBlock()
-
-            if (isRunning) handler.postDelayed(this, 500)
+            if (!loopScheduled) return
+            val delay = checkAndBlock()
+            if (loopScheduled) handler.postDelayed(this, delay)
         }
     }
 
-    private fun checkAndBlock() {
-        updateCurrentForegroundApp()
+    private fun reseedForegroundApp() {
+        currentForegroundApp = queryCurrentForegroundAppFromStats()
+        lastEventCheckTime = System.currentTimeMillis()
+    }
 
+    private fun queryCurrentForegroundAppFromStats(): String? = try {
+        val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val time = System.currentTimeMillis()
+        usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 60_000, time)
+            ?.maxByOrNull { it.lastTimeUsed }?.packageName
+    } catch (e: Exception) {
+        null
+    }
+
+    /** One check. Returns how long to wait before the next one. */
+    private fun checkAndBlock(): Long {
         val now = System.currentTimeMillis()
 
         // --- 1. IS ANYTHING BEING BLOCKED RIGHT NOW? ---
         val isAiActive = FocusState.isAiLockActive(this, now)
-        val isManualActive = FocusState.isManualBlockingNow(this)
+        val isManualActive = FocusState.isManualBlockingNow(this, now)
         if (!isAiActive && !isManualActive) {
+            wasBlocking = false
             if (FocusState.canSleepBetweenWindows(this)) {
                 // Window over (or not started): shut down — the notification goes away — and
                 // let FocusState set an alarm for the next start time. Also expires old locks.
                 FocusState.syncService(this)
-            } else {
-                // No exact-alarm permission: stay up and wait for the next window, but still
-                // stop once nothing is left to enforce.
-                FocusState.expireFinishedLocks(this)
-                if (!FocusState.shouldServiceRun(this)) {
-                    FocusState.refreshTile(this)
-                    stopSelf()
-                } else {
-                    refreshStatusNotification(now)
-                }
+                return IDLE_INTERVAL_MS
             }
-            return
+            // No exact-alarm permission: stay up and wait for the next window, cheaply.
+            FocusState.expireFinishedLocks(this)
+            if (!FocusState.shouldServiceRun(this)) {
+                FocusState.refreshTile(this)
+                stopSelf()
+            } else {
+                refreshStatusNotification(now)
+            }
+            return IDLE_INTERVAL_MS
         }
-        refreshStatusNotification(now)
 
+        // Entering a window: forget whatever was in front hours ago and start fresh.
+        if (!wasBlocking) {
+            wasBlocking = true
+            reseedForegroundApp()
+        }
+        updateCurrentForegroundApp()
+        refreshStatusNotification(now)
         markFocusDayOnce()
 
-        val currentApp = currentForegroundApp ?: return
-        // Never block ourselves
-        if (currentApp == packageName) return
+        val currentApp = currentForegroundApp ?: return ACTIVE_INTERVAL_MS
+        if (currentApp == packageName) return ACTIVE_INTERVAL_MS // never block ourselves
 
         // --- 2. THE ACTIVE BLOCK LIST ---
         // Selected apps are blocked by either lock; the coach lock also adds social apps.
-        val effectiveBlockedApps = HashSet<String>(blockedPackages)
-        if (isAiActive) effectiveBlockedApps.addAll(SOCIAL_PACKAGES)
+        val blocked = if (isAiActive) blockedPackages + SOCIAL_PACKAGES else blockedPackages
 
         // --- 3. BLOCK THE APP ---
-        if (effectiveBlockedApps.contains(currentApp)) {
+        if (currentApp in blocked) {
             FocusState.recordBlock(this)
+            firebaseAnalytics.logEvent("distraction_blocked", Bundle().apply { putString("app_name", currentApp) })
 
-            // We send the specific app name so you know WHICH app they tried to open
-            val bundle = Bundle()
-            bundle.putString("app_name", currentApp)
-            firebaseAnalytics.logEvent("distraction_blocked", bundle)
-
-            // Launch Block Screen
-            val blockIntent = Intent(this, BlockedActivity::class.java)
-            blockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            startActivity(blockIntent)
-
-            // Our block screen is now in front. Without this, the next 500 ms checks would still
-            // see the blocked app (its foreground event arrives first) and count it 2-3 times.
+            startActivity(
+                Intent(this, BlockedActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            )
+            // Our block screen is now in front. Without this, the next checks would still see
+            // the blocked app (its foreground event arrives first) and count it 2-3 times.
             currentForegroundApp = packageName
         }
+        return ACTIVE_INTERVAL_MS
     }
 
     private fun markFocusDayOnce() {
@@ -182,47 +189,45 @@ class BlockerService : Service() {
         FocusState.markFocusDay(this)
     }
 
-    /**
-     * Advances [currentForegroundApp] using only the events that happened since the
-     * last check, instead of re-querying and re-sorting a rolling stats window every
-     * cycle. [currentForegroundApp] was already seeded once in onCreate().
-     */
+    /** Advances [currentForegroundApp] using only the events since the last check. */
     @Suppress("DEPRECATION") // MOVE_TO_FOREGROUND is required for minSdk 24; ACTIVITY_RESUMED (same value) only exists from API 29
     private fun updateCurrentForegroundApp() {
-        val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
-
-        val usageEvents = usageStatsManager.queryEvents(lastEventCheckTime, now)
-        val event = UsageEvents.Event()
-        while (usageEvents.hasNextEvent()) {
-            usageEvents.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                currentForegroundApp = event.packageName
+        try {
+            val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val usageEvents = usageStatsManager.queryEvents(lastEventCheckTime, now)
+            val event = UsageEvents.Event()
+            while (usageEvents.hasNextEvent()) {
+                usageEvents.getNextEvent(event)
+                if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    currentForegroundApp = event.packageName
+                }
             }
+        } catch (e: Exception) {
+            // Usage access revoked mid-session; the home screen shows "Blocking paused".
         }
-
         lastEventCheckTime = now
     }
 
-    private val channelId = "FocusServiceChannel"
     private var lastStatusText: String? = null
     private var lastStatusCheck = 0L
 
-    private fun startForegroundService() {
+    private fun startForegroundWithNotification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Focus Mode Running", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(
+                CHANNEL_ID, getString(R.string.channel_service_name), NotificationManager.IMPORTANCE_LOW,
+            )
             channel.setSound(null, null)
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         val status = FocusState.statusText(this)
         lastStatusText = status
-        startForeground(1, buildNotification(status))
+        startForeground(NOTIFICATION_ID, buildNotification(status))
     }
 
     /**
-     * Keeps the ongoing notification honest: "Scheduled: blocking starts at 6:50 PM" vs
-     * "Blocking until 6:30 AM". Checked every 5 s; only re-posted when the text changes.
+     * Keeps the ongoing notification honest: "Scheduled: starts at 6:50 PM" vs
+     * "Blocking until 6:30 AM". Checked every 5 s at most; only re-posted when the text changes.
      */
     private fun refreshStatusNotification(now: Long) {
         if (now - lastStatusCheck < 5_000) return
@@ -230,19 +235,19 @@ class BlockerService : Service() {
         val status = FocusState.statusText(this)
         if (status == lastStatusText) return
         lastStatusText = status
-        getSystemService(NotificationManager::class.java)?.notify(1, buildNotification(status))
+        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(status))
     }
 
-    private fun buildNotification(status: String) = NotificationCompat.Builder(this, channelId)
-        .setContentTitle("Focus Lock")
+    private fun buildNotification(status: String) = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setContentTitle(getString(R.string.app_name))
         .setContentText(status)
         .setSmallIcon(R.drawable.ic_notification)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setContentIntent(
-            android.app.PendingIntent.getActivity(
+            PendingIntent.getActivity(
                 this, 0, Intent(this, MainActivity::class.java),
-                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         )
         .build()
@@ -250,6 +255,37 @@ class BlockerService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
-        handler.removeCallbacks(checkRunnable)
+        pauseLoop()
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (e: IllegalArgumentException) {
+            // Never registered.
+        }
+    }
+
+    companion object {
+        /** True while the service is alive in this process (so callers can avoid an FGS re-start). */
+        @Volatile
+        var isRunning = false
+            private set
+
+        private const val CHANNEL_ID = "FocusServiceChannel"
+        private const val NOTIFICATION_ID = 1
+        const val ACTIVE_INTERVAL_MS = 500L
+        const val IDLE_INTERVAL_MS = 30_000L
+
+        // Blocked automatically during a coach lock.
+        private val SOCIAL_PACKAGES = setOf(
+            "com.instagram.android",       // Instagram
+            "com.facebook.katana",         // Facebook
+            "com.zhiliaoapp.musically",    // TikTok
+            "com.ss.android.ugc.trill",    // TikTok (Global)
+            "com.snapchat.android",        // Snapchat
+            "com.twitter.android",         // X (Twitter)
+            "com.reddit.frontpage",        // Reddit
+            "com.google.android.youtube",  // YouTube
+            "com.netflix.mediaclient",     // Netflix
+            "com.discord",                 // Discord
+        )
     }
 }

@@ -1,12 +1,13 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 android {
+    // Package names stay "com.focuslockapp.myapplication" after the omaLOCK rebrand:
+    // changing applicationId would make this a new app on Google Play.
     namespace = "com.focuslockapp.myapplication"
 
     // STABLE SDK VERSION (Android 16)
@@ -16,11 +17,10 @@ android {
         applicationId = "com.focuslockapp.myapplication"
         minSdk = 24
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.6.1"
+        versionCode = 24
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
     }
 
     buildTypes {
@@ -44,47 +44,43 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+
+    testOptions {
+        // Plain JVM unit tests touch android.util.Log via FocusState helpers; return defaults.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
-    // --- FIXED STABLE DEPENDENCIES (SDK 35 Compatible) ---
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
+    implementation(libs.androidx.activity)
+    implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.recyclerview)
 
-    // Core & Appcompat
-    implementation(libs.androidx.core.ktx.v1131)
-    implementation(libs.androidx.appcompat.v170)
-
-    // Material Design
-    implementation(libs.material.v1120)
-
-    // Activity
-    implementation(libs.androidx.activity.v193)
-
-    // Layouts
-    implementation(libs.androidx.constraintlayout.v220)
-
-    // Testing
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.junit.v121)
-    androidTestImplementation(libs.androidx.espresso.core.v361)
-
-    // AdMob
-    implementation(libs.play.services.ads.v2360)
-
+    // Self-healing watchdog + on-device daily reminder (survive reboots and app-sleep)
+    implementation(libs.androidx.work.runtime.ktx)
 
     // Coroutines (for background tasks)
     implementation(libs.kotlinx.coroutines.android)
 
+    // AdMob + Google consent (UMP) for EEA/UK users
+    implementation(libs.play.services.ads)
+    implementation(libs.ump)
+
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.messaging) // backup reminder channel via FCM topic
 
     // Gemini via Firebase AI Logic (no API key in the app) + App Check
-    implementation(libs.firebase.messaging) // daily 9am reminder via FCM topic
     implementation(libs.firebase.ai)
     implementation(libs.kotlinx.serialization.json) // reads function-call args
     implementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)
 
-
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
 }
-
-apply(plugin = "com.google.gms.google-services")

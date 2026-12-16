@@ -1,3 +1,53 @@
 <resources>
-    <string name="app_name">Focus Lock App</string>
+    <!-- Brand. Launcher label is just "omaLOCK"; the Play listing title is
+         "omaLOCK: App Blocker & Focus". Package names are unchanged (com.focuslockapp...). -->
+    <string name="app_name" translatable="false">omaLOCK</string>
+    <string name="coach_name" translatable="false">omaLOCK Coach</string>
+    <string name="coach_title">omaLOCK Coach 🤖</string>
+
+    <!-- Same layout as omaFIT: akanniola.com/<app>/privacy and /support. Use the privacy URL in Play Console too. -->
+    <string name="privacy_policy_url" translatable="false">https://akanniola.com/omalock/privacy</string>
+    <string name="support_url" translatable="false">https://akanniola.com/omalock/support</string>
+
+    <!-- Notifications -->
+    <string name="channel_service_name">Focus mode running</string>
+    <string name="channel_reminders_name">Daily focus reminders</string>
+    <string name="channel_reminders_description">One motivational check-in each day</string>
+    <string name="channel_alerts_name">Lock alerts</string>
+    <string name="channel_alerts_description">When a scheduled lock needs a tap to start</string>
+    <string name="activation_needed_text">Your scheduled omaLOCK session is ready — tap to activate</string>
+
+    <!-- Setup -->
+    <string name="setup_find_app_hint">Find \"%1$s\", switch it on, then come back</string>
+    <string name="setup_usage_description">Lets omaLOCK see when a distracting app opens.</string>
+    <string name="setup_overlay_description">Lets omaLOCK show the lock screen.</string>
+    <string name="setup_privacy_note">🛡️ omaLOCK never reads your messages, photos or what you type. It only checks which app is open.</string>
+
+    <!-- Home -->
+    <string name="settings">Settings</string>
+    <string name="share_message">I\'ve blocked %1$d distractions with omaLOCK 🔒%2$s. Can you beat my focus score?\n\n%3$s</string>
+
+    <!-- Settings -->
+    <string name="settings_reliability">Reliability check</string>
+    <string name="settings_reliability_hint">Locks and reminders work best with everything ticked.</string>
+    <string name="perm_usage">Usage access</string>
+    <string name="perm_usage_desc">Required: see which app is open</string>
+    <string name="perm_overlay">Display over other apps</string>
+    <string name="perm_overlay_desc">Required: show the lock screen</string>
+    <string name="perm_exact_alarm">Alarms &amp; reminders</string>
+    <string name="perm_exact_alarm_desc">Start scheduled locks on time</string>
+    <string name="perm_battery">Unrestricted battery</string>
+    <string name="perm_battery_desc">Stop your phone putting omaLOCK to sleep</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_notifications_desc">Daily reminders and lock alerts</string>
+    <string name="fix">Fix</string>
+    <string name="daily_reminder">Daily reminder</string>
+    <string name="reminder_time">Reminder time: %1$s</string>
+    <string name="coach_section">Coach</string>
+    <string name="reset_coach_profile">Reset coach profile</string>
+    <string name="clear_chat">Clear chat</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="help_support">Help &amp; support</string>
+    <string name="privacy_options">Ad privacy choices</string>
+    <string name="version_label">omaLOCK %1$s</string>
 </resources>

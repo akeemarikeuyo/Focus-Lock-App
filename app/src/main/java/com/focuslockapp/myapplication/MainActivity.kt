@@ -2,46 +2,56 @@ package com.focuslockapp.myapplication
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.AppOpsManager
 import android.app.PendingIntent
 import android.app.TimePickerDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.CompoundButton
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
-import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.gms.ads.*
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
-// --- FIREBASE IMPORTS FIXED ---
-import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Calendar
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var appList: ListView
+    private lateinit var appList: RecyclerView
     private lateinit var btnStart: Button
     private lateinit var btnStop: Button
     private lateinit var btnStartTime: Button
@@ -49,7 +59,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var checkRepeat: CompoundButton
     private lateinit var tvAttemptsCount: TextView
 
-    private lateinit var mAdView: AdView
+    private var adView: AdView? = null
     private var mInterstitialAd: InterstitialAd? = null
     private var isStopPending = false
     private val adWaitHandler = Handler(Looper.getMainLooper())
@@ -60,13 +70,17 @@ class MainActivity : AppCompatActivity() {
     data class AppItem(
         val name: String,
         val packageName: String,
-        var isSelected: Boolean,
         val isSocial: Boolean,
         val icon: Drawable,
     )
+
+    /** One row: the app plus whether it's selected (immutable, so DiffUtil can compare rows). */
+    data class AppRow(val item: AppItem, val selected: Boolean)
+
     private val appItems = ArrayList<AppItem>()
-    private var displayedItems: List<AppItem> = emptyList()
-    private lateinit var appListAdapter: AppListAdapter
+    private val selectedPackages = LinkedHashSet<String>()
+    private var searchQuery = ""
+    private val appListAdapter = AppListAdapter { row -> onAppClicked(row) }
 
     private val socialPackages = listOf(
         "instagram", "tiktok", "zhiliaoapp", "musically",
@@ -75,16 +89,17 @@ class MainActivity : AppCompatActivity() {
         "reddit", "discord", "wechat"
     )
 
-    private var startHour = 9; private var startMin = 0
-    private var endHour = 17; private var endMin = 0
+    private var startHour = FocusState.DEFAULT_START_HOUR; private var startMin = 0
+    private var endHour = FocusState.DEFAULT_END_HOUR; private var endMin = 0
 
     companion object {
         private const val AD_WAIT_TIMEOUT_MS = 6000L
+        private const val KEY_RELIABILITY_PROMPT_SHOWN = "RELIABILITY_PROMPT_SHOWN"
 
         /**
-         * The 9am reminder now comes from Firebase Cloud Messaging (see FocusMessagingService).
-         * Older versions set a local 9am alarm that re-armed itself daily — and silently died
-         * once the app was put to sleep. Cancel it so nobody gets the reminder twice.
+         * Versions before 1.6 set a local 9am alarm that re-armed itself daily — and silently
+         * died once the app was put to sleep. Cancel it so nobody gets the reminder twice
+         * (daily reminders now come from DailyReminderWorker).
          */
         fun cancelLegacyReminderAlarm(context: Context) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -99,52 +114,21 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // 1. FORCE FIREBASE INITIALIZATION FIRST
-        try {
-            FirebaseApp.initializeApp(this)
-            firebaseAnalytics = FirebaseAnalytics.getInstance(this)
-            // Log a test event immediately to verify connection
-            val bundle = Bundle()
-            bundle.putString(FirebaseAnalytics.Param.ITEM_NAME, "App Launched")
-            firebaseAnalytics.logEvent(FirebaseAnalytics.Event.APP_OPEN, bundle)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        // Firebase is initialized once in FocusLockApp.
+        firebaseAnalytics = FirebaseAnalytics.getInstance(this)
+        firebaseAnalytics.logEvent(FirebaseAnalytics.Event.APP_OPEN, null)
 
         setContentView(R.layout.activity_main)
+        adView = findViewById(R.id.adView)
 
-        // 2. Initialize Ads
-        try {
-            MobileAds.initialize(this) {}
-            val adViewCheck = findViewById<AdView>(R.id.adView)
-            if (adViewCheck != null) {
-                mAdView = adViewCheck
-                val bannerRequest = AdRequest.Builder().build()
-                mAdView.loadAd(bannerRequest)
-            }
-            loadPunishmentAd()
-        } catch (e: Exception) { e.printStackTrace() }
-
-        // 3. Share Button Logic
-        val shareCard = findViewById<CardView>(R.id.cardDistractionShare)
-        shareCard?.setOnClickListener {
-            val distractionsBlocked = FocusState.blockCount(this)
-            val streak = FocusState.streakDays(this)
-            val playStoreLink = "https://play.google.com/store/apps/details?id=$packageName"
-            val streakText = if (streak >= 2) " and I'm on a $streak-day focus streak 🔥" else ""
-            val shareMessage = "I've blocked $distractionsBlocked distractions with Focus Lock App🔒$streakText. Can you beat my focus score?\n\n$playStoreLink"
-
-            val sendIntent = Intent().apply {
-                action = Intent.ACTION_SEND
-                putExtra(Intent.EXTRA_TEXT, shareMessage)
-                type = "text/plain"
-            }
-            startActivity(Intent.createChooser(sendIntent, "Flex your Focus Score"))
-
-            // Log Share Event to Firebase
-            firebaseAnalytics.logEvent("share_score_clicked", null)
+        // Ads only after consent is known (EEA/UK users see Google's consent form once).
+        AdsConsent.gather(this) {
+            if (isFinishing || isDestroyed) return@gather
+            adView?.loadAd(AdRequest.Builder().build())
+            if (mInterstitialAd == null) loadPunishmentAd()
         }
+
+        findViewById<CardView>(R.id.cardDistractionShare)?.setOnClickListener { shareScore() }
 
         initUI()
 
@@ -154,6 +138,19 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    private fun shareScore() {
+        val streak = FocusState.streakDays(this)
+        val streakText = if (streak >= 2) " and I'm on a $streak-day focus streak 🔥" else ""
+        val playStoreLink = "https://play.google.com/store/apps/details?id=$packageName"
+        val shareMessage = getString(R.string.share_message, FocusState.blockCount(this), streakText, playStoreLink)
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            putExtra(Intent.EXTRA_TEXT, shareMessage)
+            type = "text/plain"
+        }
+        startActivity(Intent.createChooser(sendIntent, "Flex your Focus Score"))
+        firebaseAnalytics.logEvent("share_score_clicked", null)
     }
 
     private fun enableBootReceiver() {
@@ -176,19 +173,32 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // If a lock should be running but its service was killed, bring it back.
+        adView?.resume()
+        // If a lock should be running but its service was killed, bring it back. (From the
+        // foreground this is always allowed, which also clears any "tap to activate" alert.)
         FocusState.syncService(this)
+        // Retry the reminder topic until it has succeeded once.
+        FocusMessagingService.subscribeIfNeeded(this)
         uiRefreshHandler.removeCallbacks(uiRefreshRunnable)
         uiRefreshHandler.post(uiRefreshRunnable)
-        // No permission pop-ups on open any more: setup is asked only when the user first taps
-        // Activate Lock (see setupLauncher), and the status card shows if anything is missing.
+    }
+
+    override fun onPause() {
+        adView?.pause()
+        super.onPause()
+        uiRefreshHandler.removeCallbacks(uiRefreshRunnable)
+    }
+
+    override fun onDestroy() {
+        adView?.destroy()
+        adView = null
+        adWaitRunnable?.let { adWaitHandler.removeCallbacks(it) }
+        super.onDestroy()
     }
 
     /** Setup checklist; when it returns OK both required permissions are granted. */
     private var startLockAfterSetup = false
-    private val setupLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { result ->
+    private val setupLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val shouldStart = startLockAfterSetup
         startLockAfterSetup = false
         if (result.resultCode == RESULT_OK && shouldStart && SetupPermissions.isReady(this)) {
@@ -203,16 +213,6 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, SetupActivity::class.java)
         if (!thenStartLock) intent.putExtra(SetupActivity.EXTRA_BUTTON_TEXT, "Done")
         setupLauncher.launch(intent)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        uiRefreshHandler.removeCallbacks(uiRefreshRunnable)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        adWaitRunnable?.let { adWaitHandler.removeCallbacks(it) }
     }
 
     /** Stats card, status card, and which main button is shown. */
@@ -230,7 +230,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Status card
-        val blockingNow = FocusState.isAiLockActive(this) || FocusState.isManualBlockingNow(this)
+        val blockingNow = FocusState.isBlockingNow(this)
         val lockOn = FocusState.shouldServiceRun(this)
         val ready = SetupPermissions.isReady(this)
         val (title, colorRes) = when {
@@ -267,7 +267,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateSelectedCount() {
-        val count = appItems.count { it.isSelected }
+        val count = selectedPackages.size
         findViewById<TextView>(R.id.tvSelectedCount)?.text = when (count) {
             0 -> "No apps selected"
             1 -> "1 app selected"
@@ -280,39 +280,6 @@ class MainActivity : AppCompatActivity() {
         if (!FocusState.isManualActive(this)) return false
         Toast.makeText(this, "Stop the lock first to change apps or times.", Toast.LENGTH_SHORT).show()
         return true
-    }
-
-    /**
-     * Optional, asked once: phone makers (Samsung especially) put apps to sleep after a few
-     * days unused, which can delay locks and the morning reminder. Play policy prefers sending
-     * users to the setting over requesting the exemption directly.
-     */
-    private fun maybeSuggestUnrestrictedBattery() {
-        val prefs = FocusState.prefs(this)
-        if (prefs.getBoolean("BATTERY_PROMPT_SHOWN", false)) return
-        val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return
-        if (pm.isIgnoringBatteryOptimizations(packageName)) return
-        prefs.edit().putBoolean("BATTERY_PROMPT_SHOWN", true).apply()
-
-        AlertDialog.Builder(this)
-            .setTitle("Keep your locks reliable 🔋")
-            .setMessage(
-                "Your phone may put Focus Lock to sleep to save battery, which can delay locks " +
-                    "and your morning reminder.\n\nOn the next screen, tap Battery and choose " +
-                    "Unrestricted."
-            )
-            .setPositiveButton("Open settings") { _, _ ->
-                try {
-                    startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                            .setData(android.net.Uri.fromParts("package", packageName, null))
-                    )
-                } catch (e: Exception) {
-                    startActivity(Intent(Settings.ACTION_SETTINGS))
-                }
-            }
-            .setNegativeButton("Not now", null)
-            .show()
     }
 
     private fun initUI() {
@@ -329,10 +296,10 @@ class MainActivity : AppCompatActivity() {
             val isSelecting = (it as Button).text.toString() == "Select Socials"
             for (item in appItems) {
                 if (item.isSocial && !item.packageName.contains("whatsapp")) {
-                    item.isSelected = isSelecting
+                    if (isSelecting) selectedPackages += item.packageName else selectedPackages -= item.packageName
                 }
             }
-            appListAdapter.notifyDataSetChanged()
+            submitAppList()
             updateSelectedCount()
             it.text = if (isSelecting) "Unselect Socials" else "Select Socials"
         }
@@ -341,12 +308,16 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                filterAppList(s?.toString().orEmpty())
+                searchQuery = s?.toString().orEmpty()
+                submitAppList()
             }
         })
 
         findViewById<View>(R.id.btnCoach)?.setOnClickListener {
             startActivity(Intent(this, ChatActivity::class.java))
+        }
+        findViewById<View>(R.id.btnSettings)?.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
 
         loadSavedSettings()
@@ -356,14 +327,14 @@ class MainActivity : AppCompatActivity() {
         checkRepeat.setOnClickListener {
             // Changing the schedule mid-session would be a free way out of the lock.
             if (blockIfLocked()) {
-                checkRepeat.isChecked = FocusState.prefs(this).getBoolean(FocusState.KEY_REPEAT_DAILY, false)
+                checkRepeat.isChecked = FocusState.isRepeatDaily(this)
             } else {
                 FocusState.prefs(this).edit().putBoolean(FocusState.KEY_REPEAT_DAILY, checkRepeat.isChecked).apply()
             }
         }
 
         btnStart.setOnClickListener {
-            if (appItems.none { it.isSelected }) {
+            if (selectedPackages.isEmpty()) {
                 // Ask for apps first, so nobody does setup only to hit "select an app".
                 Toast.makeText(this, "Select at least one app to lock first.", Toast.LENGTH_SHORT).show()
             } else if (!SetupPermissions.isReady(this)) {
@@ -375,17 +346,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnStop.setOnClickListener { showAdAndStop() }
+
+        appList.layoutManager = LinearLayoutManager(this)
+        appList.addItemDecoration(androidx.recyclerview.widget.DividerItemDecoration(this, LinearLayoutManager.VERTICAL))
+        appList.adapter = appListAdapter
         loadInstalledApps()
     }
 
+    private fun onAppClicked(row: AppRow) {
+        // The running lock uses the apps saved at Start; editing now would only confuse.
+        if (blockIfLocked()) return
+        val pkg = row.item.packageName
+        if (!selectedPackages.remove(pkg)) selectedPackages += pkg
+        submitAppList()
+        updateSelectedCount()
+    }
+
     private fun loadPunishmentAd() {
-        val adRequest = AdRequest.Builder().build()
-        InterstitialAd.load(this, "ca-app-pub-4473657267431851/7118665351", adRequest,
+        if (!AdsConsent.canRequestAds(this)) return
+        InterstitialAd.load(this, "ca-app-pub-4473657267431851/7118665351", AdRequest.Builder().build(),
             object : InterstitialAdLoadCallback() {
                 override fun onAdFailedToLoad(adError: LoadAdError) {
                     mInterstitialAd = null
-                    // If the user is waiting on this load to unlock, don't leave them stuck —
-                    // unlock now instead of silently giving up (see cancelAdWaitAndUnlock).
+                    // If the user is waiting on this load to unlock, don't leave them stuck.
                     if (isStopPending) cancelAdWaitAndUnlock("Couldn't load an ad — unlocking anyway.")
                 }
                 override fun onAdLoaded(interstitialAd: InterstitialAd) {
@@ -410,16 +393,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAdAndStop() {
-        if (mInterstitialAd != null) {
-            mInterstitialAd?.fullScreenContentCallback = object : FullScreenContentCallback() {
+        val ad = mInterstitialAd
+        if (ad != null) {
+            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                 override fun onAdDismissedFullScreenContent() {
                     stopBlockingService()
                     mInterstitialAd = null
                     loadPunishmentAd()
                 }
-                override fun onAdFailedToShowFullScreenContent(adError: AdError) { stopBlockingService(); mInterstitialAd = null }
+                override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                    stopBlockingService()
+                    mInterstitialAd = null
+                }
             }
-            mInterstitialAd?.show(this)
+            ad.show(this)
+        } else if (!AdsConsent.canRequestAds(this)) {
+            // No ad consent yet (or the form failed): never trap the user in a lock.
+            stopBlockingService()
         } else {
             isStopPending = true
             // Never make the user wait indefinitely for an ad — give up and unlock after a few seconds.
@@ -435,24 +425,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSavedSettings() {
-        val prefs = getSharedPreferences("FocusPrefs", Context.MODE_PRIVATE)
-        startHour = prefs.getInt("START_HOUR", 9)
-        startMin = prefs.getInt("START_MIN", 0)
-        endHour = prefs.getInt("END_HOUR", 17)
-        endMin = prefs.getInt("END_MIN", 0)
-        checkRepeat.isChecked = prefs.getBoolean("REPEAT_DAILY", false)
+        val prefs = FocusState.prefs(this)
+        startHour = prefs.getInt(FocusState.KEY_START_HOUR, FocusState.DEFAULT_START_HOUR)
+        startMin = prefs.getInt(FocusState.KEY_START_MIN, 0)
+        endHour = prefs.getInt(FocusState.KEY_END_HOUR, FocusState.DEFAULT_END_HOUR)
+        endMin = prefs.getInt(FocusState.KEY_END_MIN, 0)
+        checkRepeat.isChecked = FocusState.isRepeatDaily(this)
         updateTimeButton(btnStartTime, startHour, startMin, true)
         updateTimeButton(btnEndTime, endHour, endMin, false)
     }
 
     private fun saveTimeSettings() {
-        getSharedPreferences("FocusPrefs", Context.MODE_PRIVATE).edit().apply {
-            putInt("START_HOUR", startHour)
-            putInt("START_MIN", startMin)
-            putInt("END_HOUR", endHour)
-            putInt("END_MIN", endMin)
-            apply()
-        }
+        FocusState.prefs(this).edit()
+            .putInt(FocusState.KEY_START_HOUR, startHour)
+            .putInt(FocusState.KEY_START_MIN, startMin)
+            .putInt(FocusState.KEY_END_HOUR, endHour)
+            .putInt(FocusState.KEY_END_MIN, endMin)
+            .apply()
     }
 
     private fun showTimePicker(isStart: Boolean) {
@@ -461,7 +450,7 @@ class MainActivity : AppCompatActivity() {
             else { endHour = hour; endMin = minute; updateTimeButton(btnEndTime, endHour, endMin, false) }
             saveTimeSettings()
         }
-        TimePickerDialog(this, listener, if(isStart) startHour else endHour, if(isStart) startMin else endMin, false).show()
+        TimePickerDialog(this, listener, if (isStart) startHour else endHour, if (isStart) startMin else endMin, false).show()
     }
 
     private fun updateTimeButton(btn: Button, hour: Int, min: Int, isStart: Boolean) {
@@ -470,37 +459,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startBlockingService() {
-        val selectedApps = appItems.filter { it.isSelected }.map { it.packageName }.toSet()
-        if (selectedApps.isEmpty()) {
+        if (selectedPackages.isEmpty()) {
             Toast.makeText(this, "Select at least one app to lock first.", Toast.LENGTH_SHORT).show()
             return
         }
         // Saves apps + times + repeat (so a reboot/update/tile restart behaves the same),
-        // starts the service, and schedules auto-stop only for one-off sessions — a
-        // repeating session must keep running for the next day's window.
+        // starts the service, and schedules auto-stop only for one-off sessions.
         FocusState.startManualFocus(
-            this, selectedApps,
+            this, selectedPackages.toSet(),
             startHour, startMin, endHour, endMin,
             checkRepeat.isChecked,
         )
         refreshStats()
-        // Say whether blocking has started or is waiting for the start time — "Active!"
-        // alone made a 6:50 pm window look broken when tested at 6:13 pm.
-        val title = if (FocusState.isManualBlockingNow(this)) "Focus Mode active 🔒" else "Focus Mode scheduled 🔒"
+        // Say whether blocking has started or is waiting for the start time.
+        val blockingNow = FocusState.isManualBlockingNow(this)
+        val title = if (blockingNow) "Focus Mode active 🔒" else "Focus Mode scheduled 🔒"
         Toast.makeText(this, "$title\n${FocusState.statusText(this)}", Toast.LENGTH_LONG).show()
-        afterActivationFollowUp()
+        afterActivationFollowUp(needsToWakeLater = checkRepeat.isChecked || !blockingNow)
     }
 
     /**
-     * Optional asks, spread out: at most ONE per lock activation, in this order —
-     * notifications (one tap), Quick Settings tile (one tap), battery (only by the 3rd lock,
-     * once the app has proven itself). Nothing is asked on first open any more.
+     * Optional asks, at most ONE per lock activation, in this order: notifications (needed for
+     * the "tap to activate" fallback and reminders), the reliability check when the lock must
+     * start by itself later (Repeat Daily or a future start), the Quick Settings tile, battery.
      */
-    private fun afterActivationFollowUp() {
+    private fun afterActivationFollowUp(needsToWakeLater: Boolean) {
         if (askNotificationsOnce()) return
+        if (needsToWakeLater && suggestReliabilityOnce()) return
         if (suggestQuickSettingsTileOnce()) return
         maybeSuggestUnrestrictedBattery()
     }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* status shown in Settings */ }
 
     /** Android 13+ one-tap system prompt, asked once, right after the first lock. */
     private fun askNotificationsOnce(): Boolean {
@@ -509,8 +500,63 @@ class MainActivity : AppCompatActivity() {
         val prefs = FocusState.prefs(this)
         if (prefs.getBoolean("REQUESTED_NOTIF_PERMISSION", false)) return false
         prefs.edit().putBoolean("REQUESTED_NOTIF_PERMISSION", true).apply()
-        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         return true
+    }
+
+    /**
+     * A lock that has to start by itself later (tomorrow, or every day) depends on exact alarms
+     * and on the phone not putting the app to sleep. Ask right away, once, if either is missing.
+     */
+    private fun suggestReliabilityOnce(): Boolean {
+        val prefs = FocusState.prefs(this)
+        if (prefs.getBoolean(KEY_RELIABILITY_PROMPT_SHOWN, false)) return false
+        val needsAlarms = !SetupPermissions.hasExactAlarms(this)
+        val needsBattery = !SetupPermissions.hasUnrestrictedBattery(this)
+        if (!needsAlarms && !needsBattery) return false
+        prefs.edit().putBoolean(KEY_RELIABILITY_PROMPT_SHOWN, true).apply()
+
+        val steps = buildList {
+            if (needsAlarms) add("• ${getString(R.string.perm_exact_alarm)}: ${getString(R.string.perm_exact_alarm_desc).lowercase()}")
+            if (needsBattery) add("• ${getString(R.string.perm_battery)}: ${getString(R.string.perm_battery_desc).lowercase()}")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Make sure your lock starts on time ⏰")
+            .setMessage(
+                "This lock has to start by itself later. Two settings make that reliable:\n\n" +
+                    steps.joinToString("\n") + "\n\nYou can change these any time in ⚙️ Settings."
+            )
+            .setPositiveButton("Turn on") { _, _ ->
+                if (needsAlarms) SetupPermissions.openFirst(this, SetupPermissions.exactAlarmIntents(this))
+                else SetupPermissions.openFirst(this, SetupPermissions.batteryIntents(this))
+                // If both were missing, battery has its own Fix button in Settings → Reliability check.
+            }
+            .setNegativeButton("Not now", null)
+            .show()
+        return true
+    }
+
+    /**
+     * Optional, asked once: phone makers (Samsung especially) put apps to sleep after a few
+     * days unused, which can delay locks and reminders.
+     */
+    private fun maybeSuggestUnrestrictedBattery() {
+        val prefs = FocusState.prefs(this)
+        if (prefs.getBoolean("BATTERY_PROMPT_SHOWN", false)) return
+        if (SetupPermissions.hasUnrestrictedBattery(this)) return
+        prefs.edit().putBoolean("BATTERY_PROMPT_SHOWN", true).apply()
+
+        AlertDialog.Builder(this)
+            .setTitle("Keep your locks reliable 🔋")
+            .setMessage(
+                "Your phone may put ${getString(R.string.app_name)} to sleep to save battery, which can " +
+                    "delay locks and your daily reminder.\n\nOn the next screen, tap Battery and choose Unrestricted."
+            )
+            .setPositiveButton("Open settings") { _, _ ->
+                SetupPermissions.openFirst(this, SetupPermissions.batteryIntents(this))
+            }
+            .setNegativeButton("Not now", null)
+            .show()
     }
 
     /**
@@ -521,12 +567,13 @@ class MainActivity : AppCompatActivity() {
         val prefs = FocusState.prefs(this)
         if (prefs.getBoolean("TILE_PROMPT_SHOWN", false)) return false
         prefs.edit().putBoolean("TILE_PROMPT_SHOWN", true).apply()
+        val appName = getString(R.string.app_name)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             try {
                 getSystemService(android.app.StatusBarManager::class.java)?.requestAddTileService(
                     ComponentName(this, FocusTileService::class.java),
-                    "Focus Lock",
+                    appName,
                     android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_notification),
                     mainExecutor,
                 ) { /* added, already there, or dismissed — nothing else to do */ }
@@ -537,10 +584,10 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("Tip: start focus in one tap ⚡")
                 .setMessage(
-                    "Add Focus Lock to your Quick Settings:\n\n" +
+                    "Add $appName to your Quick Settings:\n\n" +
                         "1. Swipe down twice from the top of the screen.\n" +
                         "2. Tap the ✏️ Edit (pencil) button.\n" +
-                        "3. Drag the Focus Lock tile into your tiles."
+                        "3. Drag the $appName tile into your tiles."
                 )
                 .setPositiveButton("Got it", null)
                 .show()
@@ -555,23 +602,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadInstalledApps() {
-        val savedApps = getSharedPreferences("FocusPrefs", Context.MODE_PRIVATE).getStringSet("saved_apps", emptySet()) ?: emptySet()
-
-        appListAdapter = AppListAdapter()
-        appList.adapter = appListAdapter
-        appList.setOnItemClickListener { _, _, position, _ ->
-            // The running lock uses the apps saved at Start; editing now would only confuse.
-            if (blockIfLocked()) return@setOnItemClickListener
-            displayedItems.getOrNull(position)?.let { it.isSelected = !it.isSelected }
-            appListAdapter.notifyDataSetChanged()
-            updateSelectedCount()
-        }
+        val savedApps = FocusState.prefs(this).getStringSet(FocusState.KEY_SAVED_APPS, emptySet()) ?: emptySet()
+        selectedPackages.addAll(savedApps)
 
         lifecycleScope.launch {
             val loadedItems = withContext(Dispatchers.IO) {
                 val pm = packageManager
                 // Launcher apps only — works with the manifest's <queries> block, so the app
-                // no longer needs the Play-restricted QUERY_ALL_PACKAGES permission.
+                // doesn't need the Play-restricted QUERY_ALL_PACKAGES permission.
                 val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 val launchable = pm.queryIntentActivities(launcherIntent, 0)
                     .map { it.activityInfo.applicationInfo }
@@ -582,51 +620,63 @@ class MainActivity : AppCompatActivity() {
                     if (pkg == packageName || pkg == "com.android.settings" || pkg == "com.android.phone" || pkg.contains("launcher")) continue
                     val name = info.loadLabel(pm)?.toString() ?: pkg
                     val icon = info.loadIcon(pm) ?: pm.defaultActivityIcon
-                    val isSocial = socialPackages.any { pkg.contains(it) }
-                    items.add(AppItem(name, pkg, savedApps.contains(pkg), isSocial, icon))
+                    items.add(AppItem(name, pkg, socialPackages.any { pkg.contains(it) }, icon))
                 }
-                items.sortWith(compareByDescending<AppItem> { it.isSelected }.thenByDescending { it.isSocial }.thenBy { it.name })
+                items.sortWith(
+                    compareByDescending<AppItem> { it.packageName in savedApps }
+                        .thenByDescending { it.isSocial }
+                        .thenBy { it.name.lowercase() }
+                )
                 items
             }
             appItems.clear()
             appItems.addAll(loadedItems)
-            filterAppList(findViewById<EditText>(R.id.etAppSearch)?.text?.toString().orEmpty())
+            // Forget saved apps that were uninstalled.
+            selectedPackages.retainAll(loadedItems.map { it.packageName }.toSet())
+            submitAppList()
             updateSelectedCount()
         }
     }
 
-    private fun filterAppList(query: String) {
-        displayedItems = if (query.isBlank()) {
-            appItems
-        } else {
-            appItems.filter { it.name.contains(query, ignoreCase = true) }
-        }
-        appListAdapter.notifyDataSetChanged()
+    private fun submitAppList() {
+        val visible = if (searchQuery.isBlank()) appItems
+        else appItems.filter { it.name.contains(searchQuery, ignoreCase = true) }
+        appListAdapter.submitList(visible.map { AppRow(it, it.packageName in selectedPackages) })
     }
 
-    private inner class AppListAdapter : BaseAdapter() {
-        override fun getCount() = displayedItems.size
-        override fun getItem(position: Int) = displayedItems[position]
-        override fun getItemId(position: Int) = position.toLong()
+    private class AppListAdapter(
+        private val onClick: (AppRow) -> Unit,
+    ) : ListAdapter<AppRow, AppListAdapter.Holder>(DIFF) {
 
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false)
-            val item = displayedItems[position]
+        class Holder(view: View) : RecyclerView.ViewHolder(view) {
+            val icon: ImageView = view.findViewById(R.id.ivAppIcon)
+            val name: TextView = view.findViewById(R.id.tvAppName)
+            val selected: CheckBox = view.findViewById(R.id.cbAppSelected)
+            val socialTag: TextView = view.findViewById(R.id.tvSocialTag)
+        }
 
-            val ivIcon = view.findViewById<ImageView>(R.id.ivAppIcon)
-            val tvName = view.findViewById<TextView>(R.id.tvAppName)
-            val cbSelected = view.findViewById<CheckBox>(R.id.cbAppSelected)
-            val tvSocialTag = view.findViewById<TextView>(R.id.tvSocialTag)
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false))
 
-            ivIcon.setImageDrawable(item.icon)
-            tvName.text = item.name
-            // Social apps get a small tag instead of blue text (which looked like a link
-            // and was unreadable black-on-dark in dark mode).
-            tvSocialTag.visibility = if (item.isSocial) View.VISIBLE else View.GONE
-            cbSelected.isChecked = item.isSelected
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val row = getItem(position)
+            holder.icon.setImageDrawable(row.item.icon)
+            holder.name.text = row.item.name
+            // Social apps get a small tag instead of blue text (which looked like a link).
+            holder.socialTag.visibility = if (row.item.isSocial) View.VISIBLE else View.GONE
+            holder.selected.isChecked = row.selected
+            holder.itemView.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) onClick(getItem(pos))
+            }
+        }
 
-            return view
+        private companion object {
+            val DIFF = object : DiffUtil.ItemCallback<AppRow>() {
+                override fun areItemsTheSame(old: AppRow, new: AppRow) = old.item.packageName == new.item.packageName
+                override fun areContentsTheSame(old: AppRow, new: AppRow) =
+                    old.selected == new.selected && old.item.name == new.item.name && old.item.isSocial == new.item.isSocial
+            }
         }
     }
-
 }

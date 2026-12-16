@@ -26,7 +26,6 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.MobileAds
 
 class ChatActivity : AppCompatActivity() {
 
@@ -38,14 +37,17 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var btnSend: Button
 
     private val GOOGLE_SCRIPT_URL by lazy { getString(R.string.sheets_webhook_url) }
+    private var adView: AdView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_chat)
 
-        MobileAds.initialize(this) {}
-        val mAdView = findViewById<AdView>(R.id.adViewChat)
-        mAdView.loadAd(AdRequest.Builder().build())
+        // Mobile Ads is started once in FocusLockApp / AdsConsent, never per screen.
+        adView = findViewById(R.id.adViewChat)
+        AdsConsent.gather(this) {
+            if (!isFinishing && !isDestroyed) adView?.loadAd(AdRequest.Builder().build())
+        }
 
         recyclerView = findViewById(R.id.recyclerViewChat)
         etInput = findViewById(R.id.etInput)
@@ -78,10 +80,26 @@ class ChatActivity : AppCompatActivity() {
         updateCoachExtras()
     }
 
-    private fun isOnboarded(): Boolean {
-        val p = getSharedPreferences("UserPrefs", Context.MODE_PRIVATE)
-        return p.getString("USER_NAME", null) != null && p.getString("USER_EMAIL", null) != null
+    override fun onResume() {
+        super.onResume()
+        adView?.resume()
     }
+
+    override fun onPause() {
+        adView?.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        adView?.destroy()
+        adView = null
+        super.onDestroy()
+    }
+
+    private val coach by lazy { getString(R.string.coach_name) }
+
+    /** Only a name is needed to chat; the email is optional (asked once, can be skipped). */
+    private fun isOnboarded(): Boolean = CoachProfile.userName(this) != null
 
     /** One-tap prompts that show new users what the coach can do. */
     private fun setUpQuickReplies() {
@@ -123,61 +141,61 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun checkOnboardingStatus() {
-        val prefs = getSharedPreferences("UserPrefs", Context.MODE_PRIVATE)
-        val userName = prefs.getString("USER_NAME", null)
-        val userEmail = prefs.getString("USER_EMAIL", null)
+        val userName = CoachProfile.userName(this)
 
         if (userName == null) {
-            appendChat("FocusCoach", "Hello! I am your personal accountability partner. What should I call you?")
-        } else if (userEmail == null) {
-            appendChat("FocusCoach", "Welcome back, $userName! To send you progress updates, what is your email address?")
+            appendChat(coach, "Hello! I'm $coach, your accountability partner. What should I call you?")
         } else {
-            appendChat("FocusCoach", "Hi $userName! I'm ready. What's distracting you right now?")
+            appendChat(coach, "Hi $userName! I'm ready. What's distracting you right now?")
         }
     }
 
     private fun handleUserMessage(msg: String) {
         appendChat("Me", msg)
 
-        val prefs = getSharedPreferences("UserPrefs", Context.MODE_PRIVATE)
         val lowerMsg = msg.lowercase().trim()
 
         if (lowerMsg == "reset profile" || lowerMsg == "change name" || lowerMsg == "reset") {
-            prefs.edit().remove("USER_NAME").remove("USER_EMAIL").apply()
+            CoachProfile.reset(this)
             clearConversation()
-            appendChat("FocusCoach", "🔄 Profile reset! Let's start over.")
-            appendChat("FocusCoach", "Hello! I am your personal accountability partner. What should I call you?")
+            appendChat(coach, "🔄 Profile reset! Let's start over.")
+            appendChat(coach, "Hello! I'm $coach, your accountability partner. What should I call you?")
             updateCoachExtras()
             return
         }
 
         if (lowerMsg == "clear chat" || lowerMsg == "clear") {
             clearConversation()
-            appendChat("FocusCoach", "🧹 Chat cleared. What's distracting you right now?")
+            appendChat(coach, "🧹 Chat cleared. What's distracting you right now?")
             return
         }
 
-        val userName = prefs.getString("USER_NAME", null)
-        val userEmail = prefs.getString("USER_EMAIL", null)
+        val userName = CoachProfile.userName(this)
 
         lifecycleScope.launch {
             if (userName == null) {
                 val cleanName = extractNameFromText(msg)
-                prefs.edit().putString("USER_NAME", cleanName).apply()
-                appendChat("FocusCoach", "Nice to meet you, $cleanName! What is your email address?")
+                CoachProfile.setUserName(this@ChatActivity, cleanName)
+                // Email is optional: offer it once, but the user can chat straight away.
+                CoachProfile.markEmailOffered(this@ChatActivity)
+                appendChat(
+                    coach,
+                    "Nice to meet you, $cleanName! If you'd like progress updates by email, type your " +
+                        "email address (optional). Or just tell me what you want to achieve today, or tap an idea below."
+                )
+                updateCoachExtras()
                 return@launch
             }
 
-            if (userEmail == null) {
+            // Right after the offer, an email address is saved instead of sent to the coach.
+            if (CoachProfile.isAwaitingEmail(this@ChatActivity)) {
+                CoachProfile.clearEmailOffer(this@ChatActivity)
                 if (isValidEmail(msg)) {
-                    prefs.edit().putString("USER_EMAIL", msg).apply()
+                    CoachProfile.setEmail(this@ChatActivity, msg)
                     sendToGoogleSheet(userName, msg)
-                    appendChat("FocusCoach", "All set! Tell me what you want to achieve today, or tap one of the ideas below.")
-                    updateCoachExtras()
-                } else {
-                    appendChat("FocusCoach", "That doesn't look like a valid email.")
+                    appendChat(coach, "Saved! Now, what do you want to achieve today?")
+                    return@launch
                 }
-                return@launch
             }
 
             val blockedCount = FocusState.blockCount(this@ChatActivity)
@@ -185,7 +203,7 @@ class ChatActivity : AppCompatActivity() {
 
             val limit = CoachRateLimiter.check(this@ChatActivity, msg)
             if (limit is CoachRateLimiter.Result.Denied) {
-                appendChat("FocusCoach", limit.reason)
+                appendChat(coach, limit.reason)
                 return@launch
             }
             CoachRateLimiter.recordRequest(this@ChatActivity)
@@ -194,11 +212,11 @@ class ChatActivity : AppCompatActivity() {
             // Recent conversation (before this message) so the coach remembers context.
             val recent = messageList.dropLast(1).filter { it.text != ChatHistory.THINKING }.takeLast(6)
 
-            appendChat("FocusCoach", ChatHistory.THINKING)
+            appendChat(coach, ChatHistory.THINKING)
             btnSend.isEnabled = false
 
             val response = try {
-                FocusCoach.getAdvice(msg, userName, blockedCount, streak, recent)
+                FocusCoach.getAdvice(coach, msg, userName, blockedCount, streak, recent)
             } finally {
                 btnSend.isEnabled = true
             }
@@ -229,7 +247,7 @@ class ChatActivity : AppCompatActivity() {
             // after the start (e.g. "until 2am" tonight means tomorrow 02:00).
             val endCal = parseDateTime(request.endDate, request.endTime)
             if (endCal == null) {
-                appendChat("FocusCoach", "When should the lock end? Try something like \"until 6pm\".")
+                appendChat(coach, "When should the lock end? Try something like \"until 6pm\".")
                 return
             }
             var endMillis = endCal.timeInMillis
@@ -237,7 +255,7 @@ class ChatActivity : AppCompatActivity() {
                 while (endMillis <= startMillis) endMillis += dayMs
             }
             if (endMillis <= startMillis) {
-                appendChat("FocusCoach", "That end time is already in the past. When should the lock end?")
+                appendChat(coach, "That end time is already in the past. When should the lock end?")
                 return
             }
 
@@ -264,17 +282,17 @@ class ChatActivity : AppCompatActivity() {
                         // Blocking can't work without the 2 setup permissions — do setup first,
                         // then start this exact lock when the user comes back.
                         pendingCoachLock = lock
-                        appendChat("FocusCoach", "One moment: Focus Lock needs 2 quick permissions before it can block apps.")
+                        appendChat(coach, "One moment: ${getString(R.string.app_name)} needs 2 quick permissions before it can block apps.")
                         setupLauncher.launch(Intent(this, SetupActivity::class.java))
                     }
                 }
                 .setNegativeButton("Cancel") { _, _ ->
-                    appendChat("FocusCoach", "Okay, I cancelled the block.")
+                    appendChat(coach, "Okay, I cancelled the block.")
                 }
                 .show()
 
         } catch (e: Exception) {
-            appendChat("FocusCoach", "I tried to schedule that, but I got confused. Try again?")
+            appendChat(coach, "I tried to schedule that, but I got confused. Try again?")
         }
     }
 
@@ -289,16 +307,16 @@ class ChatActivity : AppCompatActivity() {
         if (lock != null && result.resultCode == RESULT_OK && SetupPermissions.isReady(this)) {
             startCoachLock(lock)
         } else if (lock != null) {
-            appendChat("FocusCoach", "No problem. Finish the 2 quick steps whenever you're ready and ask me again.")
+            appendChat(coach, "No problem. Finish the 2 quick steps whenever you're ready and ask me again.")
         }
     }
 
     private fun startCoachLock(lock: PendingCoachLock) {
         FocusState.startAiLock(this, lock.start, lock.end, lock.mode)
         if (lock.startsLater) {
-            appendChat("FocusCoach", "⏰ Scheduled. ${lock.mode} Mode starts ${formatWhen(lock.start)} and ends ${formatWhen(lock.end)}.")
+            appendChat(coach, "⏰ Scheduled. ${lock.mode} Mode starts ${formatWhen(lock.start)} and ends ${formatWhen(lock.end)}.")
         } else {
-            appendChat("FocusCoach", "🔒 DONE. ${lock.mode} Mode is active until ${formatWhen(lock.end)}.")
+            appendChat(coach, "🔒 DONE. ${lock.mode} Mode is active until ${formatWhen(lock.end)}.")
         }
     }
 
@@ -342,16 +360,21 @@ class ChatActivity : AppCompatActivity() {
 
     private suspend fun sendToGoogleSheet(name: String, email: String) {
         withContext(Dispatchers.IO) {
+            var conn: HttpURLConnection? = null
             try {
-                val url = URL(GOOGLE_SCRIPT_URL)
-                val conn = url.openConnection() as HttpURLConnection
+                conn = URL(GOOGLE_SCRIPT_URL).openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.doOutput = true
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 15_000
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 val json = JSONObject().put("name", name).put("email", email)
-                conn.outputStream.write(json.toString().toByteArray())
+                conn.outputStream.use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
                 conn.responseCode
             } catch (e: Exception) {
                 e.printStackTrace()
+            } finally {
+                conn?.disconnect()
             }
         }
     }
@@ -375,7 +398,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun clearConversation() {
-        ChatHistory.clear(this)
+        CoachProfile.clearChat(this)
         val size = messageList.size
         messageList.clear()
         adapter.notifyItemRangeRemoved(0, size)
