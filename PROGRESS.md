@@ -1,7 +1,7 @@
 # omaLOCK 2.0.0 — progress
 
 **Last updated:** 16 December 2026
-**Status:** code for 2.0.0 is done and on a branch. **Not released.** Next: finish the rebrand (visuals + store listing) and the Google Play / Firebase / AdMob changes below, then upload to internal testing.
+**Status:** code for 2.0.0 is done and on a branch. **Not released.** Icon set + palette done (section A). Next: section B — draft the Play Store listing and the Play Console checklist; then Firebase / AdMob changes, then internal testing.
 
 Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antigravity). This file tracks what has actually been done against it.
 
@@ -57,7 +57,7 @@ Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all pa
 ### A. Finish the rebrand (app)
 - [x] **New icon / visual identity** — direction **A "o-lock"** chosen 16 Dec 2026 (the "o" of omaLOCK as the shackle of a *closed* padlock; ink `#0b1413` on teal `#2bc4a8`, mint keyhole). Done: adaptive icon with **monochrome** layer (`drawable/ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/*`), legacy PNGs for API 24–25 (`mipmap-*dpi/ic_launcher*.png`, replaced the old `.webp`), Play icon `app/src/main/ic_launcher-playstore.png` (512×512, full bleed — upload this in Play Console), new `drawable/ic_notification.xml`. Unused green-grid `drawable/ic_launcher_background.xml` removed.
 - [x] App colour palette — light: deep teal `#0E7C6B` (white text 5:1) on `#F4F8F7`; dark: website teal `#2BC4A8` with ink text on `#0B1413`, surfaces `#152421`, mint `#7DE3C8` for titles/tags. New `on_brand_primary` colour; brand constants `brand_teal` / `brand_mint` / `brand_ink`. **Activate Lock** buttons moved from red to brand teal; red (`brand_danger`) kept only for warnings like "Blocking paused". Blocked screen (`bg_blocked.xml`) deliberately left red.
-  - [ ] Check on the S24 Ultra in light **and** dark mode: home, setup, settings, coach, themed icon on/off, a notification.
+  - [x] Checked on the S24 Ultra (debug build, 16 Dec 2026): icon, themed icon, light + dark screens, notification — looks right.
 - [ ] Footer "Developed by Akanni_ola.dev © 2026" — keep or change to "omaLOCK by Akeem Akanni-ola".
 - [ ] Optional: move remaining hardcoded English UI strings into `strings.xml` (needed anyway for translations later).
 
