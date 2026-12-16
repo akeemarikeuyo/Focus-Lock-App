@@ -177,10 +177,10 @@
         android:id="@+id/btnSetupContinue"
         android:layout_width="match_parent"
         android:layout_height="58dp"
-        android:backgroundTint="@color/brand_danger"
+        android:backgroundTint="@color/brand_primary"
         android:enabled="false"
         android:text="🔒  Activate Lock"
-        android:textColor="@color/white"
+        android:textColor="@color/on_brand_primary"
         android:textSize="17sp"
         android:textStyle="bold"
         app:cornerRadius="29dp" />
