@@ -1,0 +1,98 @@
+# omaLOCK 2.0.0 — progress
+
+**Last updated:** 16 December 2026
+**Status:** code for 2.0.0 is done and on a branch. **Not released.** Next: finish the rebrand (visuals + store listing) and the Google Play / Firebase / AdMob changes below, then upload to internal testing.
+
+Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antigravity). This file tracks what has actually been done against it.
+
+---
+
+## Where things are
+
+| What | Where | State |
+|---|---|---|
+| App code | `C:\Users\Olamide\Desktop\MyApplication`, branch **`omalock-2.0.0`** (GitHub `akeemarikeuyo/Focus-Lock-App`) | Committed + pushed. Not merged. |
+| Last released code (1.6.1, vc 23) | branch `new_feature_branch` | `main` is stale (March 2026) — merge before/at release |
+| Website | `C:\Users\Olamide\Desktop\omalock-site` → GitHub `focusLockAppWebsite`, `master` | **Live** |
+| Public URLs | https://akanniola.com/omalock · /omalock/privacy · /omalock/support | **Live** (portfolio `web_portfolio` rewrites `/omalock/*` to `focus-lock-app-website.vercel.app`) |
+| Test phone | Galaxy S24 Ultra | Play 1.6.1 **uninstalled**; debug 2.0.0 installed. Play can't update it until the debug build is uninstalled. |
+
+Do **not** work in `C:\Users\Olamide\OneDrive\Desktop\MyApplication` — it's a partial copy with a broken `.git`.
+`app/src/main/res/values/secrets.xml` (Sheets webhook) and `app/google-services.json` are gitignored; both are needed to build.
+
+Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all passing). Release: `./gradlew bundleRelease` (R8 on).
+
+---
+
+## Done (in `omalock-2.0.0`)
+
+### Phase 1 — Repeat Daily reliability
+- [x] WorkManager added; `FocusWatchdogWorker` re-syncs every 15 min while a lock is on, cancelled by Stop
+- [x] `setAlarmClock()` wake alarms when exact alarms are allowed; wake at start + 1 s; 5 s early tolerance
+- [x] One-off sessions store `MANUAL_START_MILLIS` / `MANUAL_END_MILLIS` — fixes "lock for tomorrow is cancelled instantly"; 1.6.x sessions migrated
+- [x] `BlockerService`: pauses when screen off, 30 s idle polling outside a window, no usage queries while idle; duplicate fields removed
+- [x] "Tap to activate" notification when Android refuses a background foreground-service start
+- [x] `BootReceiver`: + `TIME_SET`, `TIMEZONE_CHANGED`, exact-alarm permission change
+- [x] One-time prompt (Alarms & reminders + Unrestricted battery) when activating a Repeat Daily or future lock
+
+### Phase 2 — Daily notifications
+- [x] On-device `DailyReminderWorker` (default 9:00, configurable), max one per day (`LAST_REMINDER_DAY`), skip/celebrate if already focused, quote rotation, day-based notification IDs
+- [x] FCM: subscription flag saved only on success, retried on app open; moved to topic **`daily_reminder_v2`** and unsubscribes from `daily_reminder` (console notification campaigns can't be de-duplicated)
+- [x] Notification permission: asked after first lock; Settings falls back to app notification settings if denied
+
+### Phase 3 — Rebrand (code) + hygiene
+- [x] `app_name` = **omaLOCK**, `coach_name` = **omaLOCK Coach**; no hardcoded "Focus Lock"/"FocusCoach" left in UI/notifications/tile; `ShareUtils.kt` deleted
+- [x] Settings screen (⚙️): reliability checks with Fix buttons, reminder toggle + time, reset coach / clear chat, Help & support + Privacy links, ad privacy choices, version
+- [x] Crashlytics; AdMob UMP consent; AdView pause/resume/destroy; one background `MobileAds.initialize`; duplicate Firebase init + duplicate google-services plugin removed; `libs.versions.toml` cleaned
+- [x] Backup: running-lock state moved to `FocusDeviceState.xml` (excluded); settings/stats backed up
+- [x] Coach: email optional, JSON `Content-Type`, `systemInstruction` + structured user/model turns
+- [x] `RecyclerView` + `ListAdapter`; `overrideActivityTransition` on API 34+
+- [x] versionCode **24**, versionName **2.0.0**; applicationId unchanged
+- [x] Website: landing, privacy, support pages live at akanniola.com/omalock
+
+---
+
+## Next — pick up here
+
+### A. Finish the rebrand (app)
+- [ ] **New icon / visual identity.** Current icon is the old teal *unlocked* padlock. Need: adaptive launcher icon (`mipmap-*`, foreground + background + monochrome), Play Store icon 512×512 (`ic_launcher-playstore.png`), and a monochrome `ic_notification`.
+- [ ] App colour palette: replace the default blue/red (`res/values/colors.xml`, `values-night/colors.xml`, `themes.xml`) with the omaLOCK palette once the icon is decided. Website uses teal `#2bc4a8` / mint `#7de3c8` on `#0b1413` — keep them consistent.
+- [ ] Footer "Developed by Akanni_ola.dev © 2026" — keep or change to "omaLOCK by Akeem Akanni-ola".
+- [ ] Optional: move remaining hardcoded English UI strings into `strings.xml` (needed anyway for translations later).
+
+### B. Google Play Console (all before the 2.0.0 upload)
+- [ ] Store listing: title **`omaLOCK: App Blocker & Focus`** (28/30), short description (e.g. "Block TikTok, Instagram & distractions. Daily schedules + AI focus coach."), long description rewritten with omaLOCK + keywords.
+- [ ] New screenshots from 2.0.0 (old ones show the 1.x UI and "Focus Lock App"), new feature graphic 1024×500, new icon.
+- [ ] **Privacy policy URL** → `https://akanniola.com/omalock/privacy`.
+- [ ] **Data safety form** — must match the policy: Analytics (app interactions incl. **blocked app package name**, device IDs), Crashlytics (crash logs, diagnostics), AdMob (advertising ID, approx. location via IP), coach (messages sent to Google Gemini), optional name + email (Google Sheet), FCM token. Encrypted in transit; users can request deletion by email.
+  - Decide first: keep or drop the `app_name` parameter on the `distraction_blocked` Analytics event (`BlockerService.kt`). If dropped, also remove that sentence from `privacy.html`.
+- [ ] App content: Ads = yes; target audience/age matches the policy ("not directed at children under 13"); foreground service `specialUse` declaration still accurate; contact email + website `https://akanniola.com/omalock`.
+- [ ] Upload **signed bundle** (`bundleRelease`, upload key `C:\Users\Olamide\OneDrive\Documents\focus_lock_key`, alias `key0`) to **Internal testing** first; install from Play on the test phone (uninstall the debug build first).
+
+### C. Firebase
+- [ ] Crashlytics: open the Crashlytics page in the Firebase console (project `focuslockapp-analytics`) and confirm the first 2.0.0 report arrives (debug or internal build).
+- [ ] Rename the Android app's display name in Firebase project settings to omaLOCK (cosmetic; package stays).
+- [ ] Reminders: stop or keep the 3 console campaigns on `daily_reminder` (they now reach **1.x users only**). For 2.0 users, send anything new to `daily_reminder_v2` as **data-only** messages (`title`/`body` keys). Optional: Cloud Function + Scheduler with `priority: high` instead of console campaigns.
+- [ ] Optional (CTO P1): Remote Config for the Gemini `modelName` (fallback `gemini-3.5-flash`).
+
+### D. AdMob
+- [ ] **Privacy & messaging → create a GDPR (EEA/UK) message** for this app. Without it the UMP form never shows and EEA ads can be limited.
+- [ ] Rename the app in AdMob to omaLOCK (cosmetic).
+- [ ] Optional (CTO P1): switch the "stop early" interstitial to a rewarded interstitial; upgrade `play-services-ads` to 24.x.
+
+### E. Testing on the phone (debug build installed)
+- [ ] Setup flow finds "omaLOCK" in Usage access / Display over other apps
+- [ ] Settings → Reliability check ticks update after each Fix
+- [ ] One-off lock set this evening for tomorrow 9–17 → shows "Starts tomorrow", locks tomorrow, ends at 17:00
+- [ ] Repeat Daily over **3+ days** without opening the app (the original bug)
+- [ ] Daily reminder at a chosen time; only one per day; none/celebration if already focused
+- [ ] Coach: chat without email; optional email saved
+- [ ] EEA consent form (use a VPN or UMP debug geography) and ads load after consent
+- [ ] Reboot / change time zone mid-schedule → lock still starts on time
+
+### F. Release housekeeping
+- [ ] Merge `omalock-2.0.0` → `main` (and retire `new_feature_branch`) when 2.0.0 ships
+- [ ] Update old marketing assets (store graphics, reels, WhatsApp image) from "Focus Lock App" to omaLOCK
+
+### Later (CTO P2, v2.1+)
+Multiple schedules + day-of-week, Strict Mode (no early unlock), omaLOCK Pro subscription, translations, in-app review prompt.
