@@ -40,7 +40,7 @@ Your 1.x app is live. Without this, any listing change (name, icon, screenshots)
 
 > ⚠️ If you can't find the key: don't create a new one. Play Console → **Test and release → App integrity → App signing → Request upload key reset**. Google takes a few days. Updates must be signed with the registered upload key.
 
-- [ ] `app-release.aab` built.
+- [x] `app-release.aab` built and verified (17 Dec 2026): `C:\Users\Olamide\OneDrive\Documents\release\app-release.aab`, key `C:\Users\Olamide\Documents\focus_lock_key`.
 
 ---
 
