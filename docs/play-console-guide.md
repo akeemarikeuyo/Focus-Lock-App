@@ -64,10 +64,70 @@ Left menu → **Grow users → Store presence → Store listings** → open the 
 **Short description** (78 characters):
 
 ```
-Block social media and distracting apps on a schedule, with an AI focus coach.
+Are you failing exams or missing deadlines because you can't stop scrolling? Do you open social media without thinking when you should be studying or working?
+
+You don't need another gentle "digital wellness" reminder. You need a strict Digital Proctor.
+
+omaLOCK (formerly Focus Lock App) helps you beat phone addiction, prepare for high-stakes exams and master deep work. Pick the apps that distract you, set your focus hours, and the moment you try to open a blocked app, you're locked out and shown how long until it unlocks.
+
+🌍 BUILT FOR HIGH-PRESSURE FOCUS
+• Nigeria / West Africa: JAMB, WAEC, NECO, Post-UTME
+• India / South Asia: JEE Main, NEET, UPSC, Board Exams
+• Global: A-Levels, O-Levels, SATs, University Finals
+• Professionals: Deep work, coding bootcamps, ACCA, ICAN and other certifications
+
+🚀 KEY FEATURES
+
+🛡️ Instant App Blocker
+Block any app on your phone, including social media, games, video and messaging. Tap "Select Socials" to lock the usual time-wasters in one go.
+
+🔒 Strict Lock Screen
+Open a blocked app and you'll see the lock screen with the time left until it unlocks, plus a quick reminder of why you're doing this.
+
+📅 Schedule Your Focus
+Set your focus hours (e.g. 9:00 AM to 5:00 PM, or overnight like 10:00 PM to 7:00 AM) and turn on "Repeat every day" to lock in your routine automatically. Locks start on time every day, even after you restart your phone.
+
+🚫 No Easy Way Out
+A running lock can't be edited. Stopping early means sitting through a short ad first, so you think twice.
+
+🤖 AI Focus Coach
+Your personal accountability partner. Tell it what's distracting you and get short, practical advice, or simply type "Block my apps from 9pm to 11pm" and it schedules the lock for you.
+
+🔥 Streaks & Distraction Counter
+See how many times you tried to open a blocked app, build a daily focus streak, and share your score with friends.
+
+✅ Reliability Check
+Some phones put apps to sleep to save battery. The reliability check in Settings shows exactly which settings keep your locks on time, with one-tap fixes.
+
+⚡ Quick Settings Tile
+Start a focus session in one tap from your notification shade without opening the app.
+
+🌅 Daily Reminder
+A short daily nudge at the time you choose to plan your focus. Never more than one a day, none if you've already focused, and you can turn it off any time.
+
+🎨 Light & Dark Mode
+A clean, modern design that follows your phone's theme, so it's comfortable for late-night study sessions.
+
+✨ Easy Setup
+Just 2 quick switches the first time you lock an app. No pop-ups every time you open it.
+
+⚙️ Lightweight & Battery Friendly
+Built with native Android technology. The blocker only runs when a lock is active.
+
+🔐 PRIVACY & PERMISSIONS
+• No account needed. The apps you block and your schedule stay on your phone.
+• Usage Access: lets omaLOCK see which app is open, so it can block the ones you chose. This is processed on your device only.
+• Display over other apps: lets omaLOCK show the lock screen.
+• Notifications (optional): lock status and your daily reminder.
+• AI Coach: messages you send to the coach are processed by Google's AI service to generate a reply.
+
+omaLOCK never reads your messages, photos or what you type in other apps. We do not sell your data.
+Privacy policy: https://akanniola.com/omalock/privacy
+
+Stop scrolling. Start achieving. Download omaLOCK today and take back your focus!
 ```
 
-**Full description** (copy everything inside the box):
+**Full description** (3,374 characters; the 1.x text updated for 2.0, same keywords; copy everything inside the box):
 
 ```
 Lock the scroll. Keep the hours.
