@@ -21,7 +21,7 @@ Your 1.x app is live. Without this, any listing change (name, icon, screenshots)
 3. Find **Managed publishing** → click **Turn on managed publishing** → confirm.
 4. From now on, reviewed changes wait in "Changes ready to publish" until you click **Publish**.
 
-- [ ] Managed publishing is ON.
+- [x] Managed publishing is ON (17 Dec 2026).
 
 ---
 
