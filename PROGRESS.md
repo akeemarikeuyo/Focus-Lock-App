@@ -50,6 +50,14 @@ Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all pa
 - [x] versionCode **24**, versionName **2.0.0**; applicationId unchanged
 - [x] Website: landing, privacy, support pages live at akanniola.com/omalock
 
+### Reliability polish (17 Dec 2026)
+- [x] First activation: if the notification prompt was shown and the lock must start by itself later, the reliability check now follows right after the user answers (`pendingReliabilityFollowUp`, kept across rotation)
+- [x] Reliability check "Turn on": opens **Settings** when both Alarms & reminders and battery are missing (Fix button for each); still opens the system screen directly when only one is missing
+- [x] `startBlockerService`: if `BlockerService.isRunning` is stale during teardown and `startService` throws `IllegalStateException`, falls back to `startForegroundService`
+- [x] `syncService` without exact-alarm permission: also schedules an inexact `setAndAllowWhileIdle` wake as a backup if the OEM kills the idle service
+- [x] Daily reminder late grace raised from 3 h to **6 h** (`ReminderLogic.LATE_GRACE_MINUTES`) so deep-Doze delays of 3–5 h still deliver the day's reminder; tests updated
+- [ ] Phone check (E): first lock on a fresh install shows notifications prompt → reliability check; reminder still arrives after a long idle morning
+
 ---
 
 ## Next — pick up here

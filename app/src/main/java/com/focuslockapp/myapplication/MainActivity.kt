@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val AD_WAIT_TIMEOUT_MS = 6000L
         private const val KEY_RELIABILITY_PROMPT_SHOWN = "RELIABILITY_PROMPT_SHOWN"
+        private const val STATE_PENDING_RELIABILITY = "pendingReliabilityFollowUp"
 
         /**
          * Versions before 1.6 set a local 9am alarm that re-armed itself daily — and silently
@@ -114,6 +115,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Survives a rotation/theme change while the notification prompt is open.
+        pendingReliabilityFollowUp = savedInstanceState?.getBoolean(STATE_PENDING_RELIABILITY) ?: false
         // Firebase is initialized once in FocusLockApp.
         firebaseAnalytics = FirebaseAnalytics.getInstance(this)
         firebaseAnalytics.logEvent(FirebaseAnalytics.Event.APP_OPEN, null)
@@ -484,14 +487,33 @@ class MainActivity : AppCompatActivity() {
      * start by itself later (Repeat Daily or a future start), the Quick Settings tile, battery.
      */
     private fun afterActivationFollowUp(needsToWakeLater: Boolean) {
-        if (askNotificationsOnce()) return
+        if (askNotificationsOnce()) {
+            // The first lock asks for notifications; if it must also start by itself later,
+            // show the reliability check as soon as the user answers instead of next time.
+            pendingReliabilityFollowUp = needsToWakeLater
+            return
+        }
         if (needsToWakeLater && suggestReliabilityOnce()) return
         if (suggestQuickSettingsTileOnce()) return
         maybeSuggestUnrestrictedBattery()
     }
 
+    /** Set while the notification prompt is up and the reliability check should follow it. */
+    private var pendingReliabilityFollowUp = false
+
     private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* status shown in Settings */ }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // Granted or not (status is shown in Settings), continue with the reliability check.
+            if (pendingReliabilityFollowUp) {
+                pendingReliabilityFollowUp = false
+                suggestReliabilityOnce()
+            }
+        }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_PENDING_RELIABILITY, pendingReliabilityFollowUp)
+    }
 
     /** Android 13+ one-tap system prompt, asked once, right after the first lock. */
     private fun askNotificationsOnce(): Boolean {
@@ -527,9 +549,13 @@ class MainActivity : AppCompatActivity() {
                     steps.joinToString("\n") + "\n\nYou can change these any time in ⚙️ Settings."
             )
             .setPositiveButton("Turn on") { _, _ ->
-                if (needsAlarms) SetupPermissions.openFirst(this, SetupPermissions.exactAlarmIntents(this))
-                else SetupPermissions.openFirst(this, SetupPermissions.batteryIntents(this))
-                // If both were missing, battery has its own Fix button in Settings → Reliability check.
+                when {
+                    // Both missing: Settings → Reliability check has a Fix button for each,
+                    // so the user can do both in one place.
+                    needsAlarms && needsBattery -> startActivity(Intent(this, SettingsActivity::class.java))
+                    needsAlarms -> SetupPermissions.openFirst(this, SetupPermissions.exactAlarmIntents(this))
+                    else -> SetupPermissions.openFirst(this, SetupPermissions.batteryIntents(this))
+                }
             }
             .setNegativeButton("Not now", null)
             .show()

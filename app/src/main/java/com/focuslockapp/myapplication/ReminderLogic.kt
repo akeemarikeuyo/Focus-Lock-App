@@ -9,8 +9,11 @@ object ReminderLogic {
     const val DEFAULT_HOUR = 9
     const val DEFAULT_MINUTE = 0
 
-    /** A worker that runs very late (phone asleep all morning) skips the day instead of nagging at night. */
-    const val LATE_GRACE_MINUTES = 3 * 60
+    /**
+     * A worker that runs very late skips the day instead of nagging at night. 6 h, because deep
+     * Doze / App Standby can delay WorkManager by 3–5 hours and that should still send the reminder.
+     */
+    const val LATE_GRACE_MINUTES = 6 * 60
 
     /** WorkManager never runs early, but allow a little clock skew. */
     const val EARLY_GRACE_MINUTES = 15

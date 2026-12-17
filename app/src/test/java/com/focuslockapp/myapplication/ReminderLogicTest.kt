@@ -22,8 +22,10 @@ class ReminderLogicTest {
     @Test fun sendWindow_allowsLateRunsButNotNightNags() {
         val nine = hm(9)
         assertTrue(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 9, 0), LAGOS))
-        assertTrue(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 12, 0), LAGOS))
-        assertFalse(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 12, 1), LAGOS))
+        // Deep Doze can delay the worker 3–5 hours: still send. LATE_GRACE_MINUTES = 6 h.
+        assertTrue(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 14, 0), LAGOS))
+        assertTrue(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 15, 0), LAGOS))
+        assertFalse(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 15, 1), LAGOS))
         assertFalse(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 23, 0), LAGOS))
         assertTrue(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 8, 50), LAGOS))
         assertFalse(ReminderLogic.isWithinSendWindow(nine, at(LAGOS, 2026, 12, 16, 8, 30), LAGOS))
@@ -31,7 +33,8 @@ class ReminderLogicTest {
 
     @Test fun sendWindow_reminderNearMidnight() {
         assertTrue(ReminderLogic.isWithinSendWindow(hm(23, 30), at(LAGOS, 2026, 12, 17, 1, 0), LAGOS))
-        assertFalse(ReminderLogic.isWithinSendWindow(hm(23, 30), at(LAGOS, 2026, 12, 17, 3, 0), LAGOS))
+        assertTrue(ReminderLogic.isWithinSendWindow(hm(23, 30), at(LAGOS, 2026, 12, 17, 5, 30), LAGOS))
+        assertFalse(ReminderLogic.isWithinSendWindow(hm(23, 30), at(LAGOS, 2026, 12, 17, 5, 31), LAGOS))
     }
 
     @Test fun decide_neverTwiceADay() {

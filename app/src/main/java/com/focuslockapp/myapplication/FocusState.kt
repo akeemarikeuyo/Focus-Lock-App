@@ -375,6 +375,9 @@ object FocusState {
             // No "Alarms & reminders" permission: we can't be woken exactly at the start
             // time, so keep the blocker running (it checks every 30 s between windows).
             startBlockerService(context)
+            // Backup trigger: an inexact setAndAllowWhileIdle alarm at the next start, in case
+            // the phone maker kills the idle service before the window begins.
+            scheduleNextWake(context)
         } else {
             context.stopService(Intent(context, BlockerService::class.java))
             cancelActivationNotification(context)
@@ -451,10 +454,20 @@ object FocusState {
     fun startBlockerService(context: Context) {
         val intent = Intent(context, BlockerService::class.java)
         try {
-            if (BlockerService.isRunning || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                context.startService(intent)
+            } else if (BlockerService.isRunning) {
                 // Already in the foreground: a plain start just delivers onStartCommand so the
                 // service reloads its settings. Allowed because the app has a foreground service.
-                context.startService(intent)
+                // isRunning can be briefly stale while the service is being torn down; then the
+                // app is no longer exempt and startService throws, so start it as a foreground
+                // service instead (onStartCommand always calls startForeground).
+                try {
+                    context.startService(intent)
+                } catch (e: IllegalStateException) {
+                    Log.w("FocusState", "startService refused (service stopping?), using startForegroundService", e)
+                    context.startForegroundService(intent)
+                }
             } else {
                 context.startForegroundService(intent)
             }
