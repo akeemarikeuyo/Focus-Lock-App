@@ -82,6 +82,8 @@ Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all pa
 - [ ] Upload **signed bundle** (`bundleRelease`, upload key `C:\Users\Olamide\OneDrive\Documents\focus_lock_key`, alias `key0`) to **Internal testing** first; install from Play on the test phone (uninstall the debug build first).
 
 ### C. Firebase
+- [ ] **App Check (coach depends on it).** Debug builds use the debug provider: add the phone's debug token in Firebase console → App Check → Apps → Android app → ⋮ → *Manage debug tokens* (S24 Ultra token is printed in Logcat as "Enter this debug secret…"; a new one appears after clearing app data or reinstalling). Without it the coach shows "I couldn't reach my coaching brain right now" (`403 App attestation failed`).
+- [ ] Before release: confirm App Check **Play Integrity** is registered for the Android app with the **Play app-signing SHA-256** (Play Console → App integrity), otherwise the coach fails the same way for every Play user.
 - [ ] Crashlytics: open the Crashlytics page in the Firebase console (project `focuslockapp-analytics`) and confirm the first 2.0.0 report arrives (debug or internal build).
 - [ ] Rename the Android app's display name in Firebase project settings to omaLOCK (cosmetic; package stays).
 - [ ] Reminders: stop or keep the 3 console campaigns on `daily_reminder` (they now reach **1.x users only**). For 2.0 users, send anything new to `daily_reminder_v2` as **data-only** messages (`title`/`body` keys). Optional: Cloud Function + Scheduler with `priority: high` instead of console campaigns.
