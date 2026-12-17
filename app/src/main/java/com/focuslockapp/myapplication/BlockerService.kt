@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -169,7 +168,8 @@ class BlockerService : Service() {
         // --- 3. BLOCK THE APP ---
         if (currentApp in blocked) {
             FocusState.recordBlock(this)
-            firebaseAnalytics.logEvent("distraction_blocked", Bundle().apply { putString("app_name", currentApp) })
+            // Counts blocks only: which app was blocked stays on the phone (privacy policy + Data safety).
+            firebaseAnalytics.logEvent("distraction_blocked", null)
 
             startActivity(
                 Intent(this, BlockedActivity::class.java)

@@ -8,9 +8,7 @@ Files you'll need are in `C:\Users\Olamide\Desktop\omaLOCK store asset\store gra
 
 ## Part 0 — One decision before you start
 
-- [ ] **Keep or drop the blocked app's name in Analytics?** When a blocked app is opened, Analytics records which one (for example `com.instagram.android`).
-  - **Keep it:** you can see which apps people block most. Then in Data safety (Part 3.4) you also tick **App activity → Installed apps**.
-  - **Drop it:** less data to declare. Tell Claude and it removes it from the app and the privacy page first.
+- [x] **Blocked app's name in Analytics: dropped** (17 Dec 2026). The app now only counts that a block happened, and the privacy page says so. You do **not** tick "Installed apps" in Data safety.
 
 ---
 
@@ -153,7 +151,6 @@ Left menu → **Policy and programs → App content → Privacy policy**:
 | Location → **Approximate location** | Yes | Yes | Required | Advertising or marketing, Fraud prevention, security and compliance | AdMob (from IP address) |
 | Messages → **Other in-app messages** | Yes | No | Optional | App functionality | Messages you send the coach (Gemini) |
 | App activity → **App interactions** | Yes | Yes | Required | Analytics, Advertising or marketing | Firebase Analytics; AdMob |
-| App activity → **Installed apps** | Yes | No | Required | Analytics | **Only if you KEEP the blocked app name (Part 0)** |
 | App info and performance → **Crash logs** | Yes | No | Required | Analytics | Crashlytics |
 | App info and performance → **Diagnostics** | Yes | Yes | Required | Analytics, Advertising or marketing | Crashlytics; AdMob |
 | Device or other IDs → **Device or other IDs** | Yes | Yes | Required | App functionality, Analytics, Advertising or marketing, Fraud prevention, security and compliance | Advertising ID (AdMob), Analytics app instance ID, FCM token, Firebase installation ID (Remote Config, App Check) |
