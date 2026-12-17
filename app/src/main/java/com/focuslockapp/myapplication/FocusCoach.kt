@@ -11,6 +11,7 @@ import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import com.google.firebase.ai.type.ThinkingLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -91,6 +92,7 @@ object FocusCoach {
                instead of replying with text. Infer the 'reason' from their message; if unsure, use 'Focus'.
                Only set start_date/start_time if the user asked for a later start; otherwise leave them out.
             3. Use the earlier turns for context, but answer the latest user message.
+            4. Write plain text only: no Markdown (no *, **, # or bullet symbols); the chat shows them as-is.
         """.trimIndent()
     }
 
@@ -99,19 +101,21 @@ object FocusCoach {
     // because the system instruction carries the current date/time and the user's stats.
     private fun model(systemText: String) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            // gemini-3.8-flash / gemini-flash-latest hung until server timeout for this project
-            // (Nov 2026); gemini-3.5-flash answers in ~9s and handles the scheduling tool correctly.
-            modelName = "gemini-3.5-flash",
-            // Cap reply length so each request costs a predictable, small amount. Thinking is off:
-            // thinking tokens count toward maxOutputTokens and caused empty MAX_TOKENS replies.
+            // Measured on device, Dec 2026: gemini-3.5-flash-lite answers in ~2-5 s and calls the
+            // scheduling tool correctly. gemini-3.5-flash (now served by 3.6-flash) took 30 s+ and
+            // timed out; gemini-3.8-flash errored or hung. See firebase.google.com/docs/ai-logic/models.
+            modelName = "gemini-3.5-flash-lite",
             generationConfig = generationConfig {
-                maxOutputTokens = 300
-                thinkingConfig = thinkingConfig { thinkingBudget = 0 }
+                // Gemini 3.x always thinks and ignores thinkingBudget = 0 (flash-lite rejects it with
+                // "invalid argument"). MINIMAL keeps replies fast. Thinking tokens count toward the
+                // cap, so leave headroom or replies come back empty (MAX_TOKENS).
+                maxOutputTokens = 1024
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
             },
             tools = listOf(Tool.functionDeclarations(listOf(scheduleBlockFunction))),
             systemInstruction = content { text(systemText) },
             // Fail fast instead of leaving the user on "Thinking..." for minutes.
-            requestOptions = RequestOptions(timeoutInMillis = 30_000),
+            requestOptions = RequestOptions(timeoutInMillis = 20_000),
         )
 
     suspend fun getAdvice(

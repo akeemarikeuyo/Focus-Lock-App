@@ -56,6 +56,7 @@ Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all pa
 - [x] `startBlockerService`: if `BlockerService.isRunning` is stale during teardown and `startService` throws `IllegalStateException`, falls back to `startForegroundService`
 - [x] `syncService` without exact-alarm permission: also schedules an inexact `setAndAllowWhileIdle` wake as a backup if the OEM kills the idle service
 - [x] Daily reminder late grace raised from 3 h to **6 h** (`ReminderLogic.LATE_GRACE_MINUTES`) so deep-Doze delays of 3–5 h still deliver the day's reminder; tests updated
+- [x] **Coach speed fix:** model `gemini-3.5-flash` (now served by 3.6-flash, always thinks, ignores `thinkingBudget = 0`) took 30 s+ and timed out → switched to **`gemini-3.5-flash-lite` with `thinkingLevel = MINIMAL`**, cap 1024 tokens, 20 s timeout; prompt asks for plain text (no Markdown). Measured on S24: 1.8 / 4.7 / 5.2 s, scheduling tool works. `gemini-3.8-flash` errored/hung in the same test.
 - [ ] Phone check (E): first lock on a fresh install shows notifications prompt → reliability check; reminder still arrives after a long idle morning
 
 ---
@@ -87,7 +88,7 @@ Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all pa
 - [ ] Crashlytics: open the Crashlytics page in the Firebase console (project `focuslockapp-analytics`) and confirm the first 2.0.0 report arrives (debug or internal build).
 - [ ] Rename the Android app's display name in Firebase project settings to omaLOCK (cosmetic; package stays).
 - [ ] Reminders: stop or keep the 3 console campaigns on `daily_reminder` (they now reach **1.x users only**). For 2.0 users, send anything new to `daily_reminder_v2` as **data-only** messages (`title`/`body` keys). Optional: Cloud Function + Scheduler with `priority: high` instead of console campaigns.
-- [ ] Optional (CTO P1): Remote Config for the Gemini `modelName` (fallback `gemini-3.5-flash`).
+- [ ] **Recommended** (CTO P1): Remote Config for the Gemini `modelName` + thinking level (fallback `gemini-3.5-flash-lite`), so a slow or retired model can be swapped without a Play update.
 
 ### D. AdMob
 - [ ] **Privacy & messaging → create a GDPR (EEA/UK) message** for this app. Without it the UMP form never shows and EEA ads can be limited.
