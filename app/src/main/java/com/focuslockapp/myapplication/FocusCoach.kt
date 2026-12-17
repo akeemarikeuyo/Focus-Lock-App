@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.FunctionDeclaration
+import com.google.firebase.ai.type.GenerateContentResponse
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.RequestOptions
 import com.google.firebase.ai.type.Schema
@@ -12,6 +13,7 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import com.google.firebase.ai.type.ThinkingLevel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -99,24 +101,30 @@ object FocusCoach {
     // Requests go through Firebase AI Logic: the Gemini key stays in the Firebase project,
     // never in the app, and each call is verified with App Check. The model is built per request
     // because the system instruction carries the current date/time and the user's stats.
-    private fun model(systemText: String) =
+    // Model name, thinking level and timeout come from Remote Config (CoachRemoteConfig), with
+    // tested built-in defaults in CoachModelConfig. See firebase.google.com/docs/ai-logic/models.
+    private fun model(systemText: String, settings: CoachModelConfig.Settings) =
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            // Measured on device, Dec 2026: gemini-3.5-flash-lite answers in ~2-5 s and calls the
-            // scheduling tool correctly. gemini-3.5-flash (now served by 3.6-flash) took 30 s+ and
-            // timed out; gemini-3.8-flash errored or hung. See firebase.google.com/docs/ai-logic/models.
-            modelName = "gemini-3.5-flash-lite",
+            modelName = settings.model,
             generationConfig = generationConfig {
                 // Gemini 3.x always thinks and ignores thinkingBudget = 0 (flash-lite rejects it with
                 // "invalid argument"). MINIMAL keeps replies fast. Thinking tokens count toward the
                 // cap, so leave headroom or replies come back empty (MAX_TOKENS).
                 maxOutputTokens = 1024
-                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+                thinkingConfig = thinkingConfig { thinkingLevel = thinkingLevelOf(settings.thinkingLevel) }
             },
             tools = listOf(Tool.functionDeclarations(listOf(scheduleBlockFunction))),
             systemInstruction = content { text(systemText) },
             // Fail fast instead of leaving the user on "Thinking..." for minutes.
-            requestOptions = RequestOptions(timeoutInMillis = 20_000),
+            requestOptions = RequestOptions(timeoutInMillis = settings.timeoutMs),
         )
+
+    private fun thinkingLevelOf(name: String): ThinkingLevel = when (name) {
+        "LOW" -> ThinkingLevel.LOW
+        "MEDIUM" -> ThinkingLevel.MEDIUM
+        "HIGH" -> ThinkingLevel.HIGH
+        else -> ThinkingLevel.MINIMAL
+    }
 
     suspend fun getAdvice(
         coachName: String,
@@ -127,32 +135,40 @@ object FocusCoach {
         recentMessages: List<ChatMessage>,
     ): CoachResponse {
         return withContext(Dispatchers.IO) {
-            try {
-                val system = systemPrompt(coachName, userName, blockedCount, streakDays, Date())
-                val turns = buildHistory(recentMessages).map { (role, text) -> content(role) { text(text) } } +
-                    content(ROLE_USER) { text(userMessage) }
-
-                val response = model(system).generateContent(turns.first(), *turns.drop(1).toTypedArray())
-
-                val scheduleCall = response.functionCalls.firstOrNull { it.name == "schedule_focus_block" }
-                if (scheduleCall != null) {
-                    val args = scheduleCall.args
-                    CoachResponse.ScheduleRequest(
-                        reason = args.str("reason") ?: "Focus",
-                        startDate = args.str("start_date"),
-                        startTime = args.str("start_time"),
-                        endDate = args.str("end_date"),
-                        endTime = args.str("end_time"),
-                    )
-                } else {
-                    CoachResponse.Message(response.text ?: "Focus.")
+            val system = systemPrompt(coachName, userName, blockedCount, streakDays, Date())
+            val turns = buildHistory(recentMessages).map { (role, text) -> content(role) { text(text) } } +
+                content(ROLE_USER) { text(userMessage) }
+            val settings = CoachRemoteConfig.current()
+            val attempts = if (settings == CoachModelConfig.DEFAULTS) listOf(settings)
+            else listOf(settings, CoachModelConfig.DEFAULTS) // console model failed? retry once on the default
+            for (s in attempts) {
+                try {
+                    val response = model(system, s).generateContent(turns.first(), *turns.drop(1).toTypedArray())
+                    return@withContext parse(response)
+                } catch (e: CancellationException) {
+                    throw e // the user left the chat; don't retry or report
+                } catch (t: Throwable) {
+                    // Log details for debugging, but don't show raw API errors to the user.
+                    Log.w("FocusCoach", "Gemini request failed (${s.model}, ${s.thinkingLevel})", t)
                 }
-            } catch (t: Throwable) {
-                // Log details for debugging, but don't show raw API errors to the user.
-                Log.w("FocusCoach", "Gemini request failed", t)
-                CoachResponse.Message("I couldn't reach my coaching brain right now. Try again in a bit.")
             }
+            CoachResponse.Message("I couldn't reach my coaching brain right now. Try again in a bit.")
         }
+    }
+
+    private fun parse(response: GenerateContentResponse): CoachResponse {
+        val scheduleCall = response.functionCalls.firstOrNull { it.name == "schedule_focus_block" }
+        if (scheduleCall != null) {
+            val args = scheduleCall.args
+            return CoachResponse.ScheduleRequest(
+                reason = args.str("reason") ?: "Focus",
+                startDate = args.str("start_date"),
+                startTime = args.str("start_time"),
+                endDate = args.str("end_date"),
+                endTime = args.str("end_time"),
+            )
+        }
+        return CoachResponse.Message(response.text ?: "Focus.")
     }
 
     private fun Map<String, JsonElement>.str(key: String): String? =

@@ -15,10 +15,13 @@ class FocusLockApp : Application() {
         // Must run before any Firebase AI call so every request carries an App Check token.
         AppCheckSetup.install()
 
+        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        // Background fetch of the coach's model settings; the coach uses built-in defaults until then.
+        CoachRemoteConfig.init(debugBuild = isDebuggable)
+
         // Debug builds only: mark the developer's own phones as AdMob test devices so tapping or
         // viewing ads while testing can't be flagged as invalid traffic. Release builds rely on
         // the test devices registered in the AdMob console instead.
-        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (isDebuggable) {
             MobileAds.setRequestConfiguration(
                 RequestConfiguration.Builder().setTestDeviceIds(ADMOB_TEST_DEVICES).build()

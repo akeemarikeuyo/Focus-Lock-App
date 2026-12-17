@@ -76,6 +76,7 @@ dependencies {
 
     // Gemini via Firebase AI Logic (no API key in the app) + App Check
     implementation(libs.firebase.ai)
+    implementation(libs.firebase.config) // Remote Config: coach model name, thinking level, timeout
     implementation(libs.kotlinx.serialization.json) // reads function-call args
     implementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)
