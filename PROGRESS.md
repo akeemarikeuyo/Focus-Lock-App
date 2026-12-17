@@ -1,6 +1,6 @@
 # omaLOCK 2.0.0 — progress
 
-**Last updated:** 16 December 2026
+**Last updated:** 17 December 2026
 **Status:** code for 2.0.0 is done and on a branch. **Not released.** Icon set + palette done (section A). Next: section B — draft the Play Store listing and the Play Console checklist; then Firebase / AdMob changes, then internal testing.
 
 Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antigravity). This file tracks what has actually been done against it.
@@ -71,7 +71,10 @@ Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all pa
 
 ### B. Google Play Console (all before the 2.0.0 upload)
 - [ ] Store listing: title **`omaLOCK: App Blocker & Focus`** (28/30), short description (e.g. "Block TikTok, Instagram & distractions. Daily schedules + AI focus coach."), long description rewritten with omaLOCK + keywords.
-- [ ] New screenshots from 2.0.0 (old ones show the 1.x UI and "Focus Lock App"), new feature graphic 1024×500, new icon.
+- [x] New store graphics made 17 Dec 2026 — all in `C:\Users\Olamide\Desktop\omaLOCK store asset` (not in git):
+  - `store graphics/` → **upload these**: `app-icon 512x512.png`, `feature-graphic 1024x500.png`, `marketing screenshots 1080x1920/` (5 captioned shots: blocked screen, blocking now, daily schedule, settings, coach)
+  - `play-ready 1080x2140/` (plain screenshots, test ads cropped out) and `raw 1080x2340/` (as captured; too tall for Play)
+  - [ ] Optional re-shoots: coach with a real conversation; settings with every item ticked; tablet screenshots only if we want tablet featuring
 - [ ] **Privacy policy URL** → `https://akanniola.com/omalock/privacy`.
 - [ ] **Data safety form** — must match the policy: Analytics (app interactions incl. **blocked app package name**, device IDs), Crashlytics (crash logs, diagnostics), AdMob (advertising ID, approx. location via IP), coach (messages sent to Google Gemini), optional name + email (Google Sheet), FCM token. Encrypted in transit; users can request deletion by email.
   - Decide first: keep or drop the `app_name` parameter on the `distraction_blocked` Analytics event (`BlockerService.kt`). If dropped, also remove that sentence from `privacy.html`.
