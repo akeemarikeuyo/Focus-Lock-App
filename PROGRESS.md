@@ -71,6 +71,7 @@ Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all pa
 - [ ] Optional: move remaining hardcoded English UI strings into `strings.xml` (needed anyway for translations later).
 
 ### B. Google Play Console (all before the 2.0.0 upload)
+Step-by-step instructions, listing text and Data safety answers: **`docs/play-console-guide.md`**.
 - [ ] Store listing: title **`omaLOCK: App Blocker & Focus`** (28/30), short description (e.g. "Block TikTok, Instagram & distractions. Daily schedules + AI focus coach."), long description rewritten with omaLOCK + keywords.
 - [x] New store graphics made 17 Dec 2026 — all in `C:\Users\Olamide\Desktop\omaLOCK store asset` (not in git):
   - `store graphics/` → **upload these**: `app-icon 512x512.png`, `feature-graphic 1024x500.png`, `marketing screenshots 1080x1920/` (5 captioned shots: blocked screen, blocking now, daily schedule, settings, coach)
