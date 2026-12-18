@@ -176,7 +176,7 @@ omaLOCK is free and shows ads.
 Questions or ideas? Visit https://akanniola.com/omalock/support
 ```
 
-- [ ] Click **Save** (bottom right). With Managed publishing on, nothing goes public yet.
+- [x] Click **Save** (bottom right). With Managed publishing on, nothing goes public yet.
 
 ### 3.2 Store settings
 
@@ -219,7 +219,7 @@ For each type Play also asks **"Is this data processed ephemerally?"** → answe
 
 "Shared" means sent to a third party for its own use. Google acting for you (Firebase, Gemini) counts as a service provider, so it isn't "shared". AdMob data is marked shared because Google uses it for ads, which is how Google's own AdMob guidance tells you to declare it.
 
-- [ ] Review the summary → **Save**.
+- [x] Review the summary → **Save**.
 
 ### 3.5 The rest of App content
 
@@ -266,7 +266,7 @@ Focus Lock App is now omaLOCK.
 
 9. **Next** → read any warnings (a warning is fine; an **error** must be fixed—send it to Claude) → **Save and publish** / **Start rollout to Internal testing**.
 
-- [ ] Internal release rolled out.
+- [x] Internal release rolled out.
 
 ---
 
@@ -291,7 +291,7 @@ Apps from Play use **Play Integrity** instead of your debug token. Without this,
 2. The Android app should show **Play Integrity** as registered. If not, click it → **Play Integrity** → paste the same SHA-256 → **Save**.
 3. **APIs** tab → *Firebase AI Logic* (Gemini). If it says **Enforced**, Play Integrity must work. Leave it as it is.
 
-- [ ] Fingerprint added and Play Integrity registered.
+- [x] Fingerprint added and Play Integrity registered.
 
 ---
 
