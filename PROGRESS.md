@@ -97,8 +97,8 @@ Step-by-step instructions, listing text and Data safety answers: **`docs/play-co
   - Optional console setup (Firebase → Run → Remote Config → Create configuration), **only needed to change the model**. Parameters: `coach_model` (String, e.g. `gemini-3.5-flash-lite`), `coach_thinking_level` (String: `MINIMAL`/`LOW`/`MEDIUM`/`HIGH`), `coach_timeout_ms` (Number, 5000-60000). Invalid values fall back to the defaults. Test a new model on a debug build (picks it up within a minute after restarting the app) before publishing it to everyone.
 
 ### D. AdMob
-- [ ] **Privacy & messaging → create a GDPR (EEA/UK) message** for this app. Without it the UMP form never shows and EEA ads can be limited.
-- [ ] Rename the app in AdMob to omaLOCK (cosmetic).
+- [x] (published 18 Dec 2026: Consent / Do not consent / Manage options, all GDPR countries, privacy URL set, fallback consent off; only 2.0+ runs UMP, 1.x never shows it) **Privacy & messaging → create a GDPR (EEA/UK) message** for this app. Without it the UMP form never shows and EEA ads can be limited.
+- [ ] Rename the app in AdMob to omaLOCK (cosmetic). Not editable: the app is linked to Play, so the name syncs from the store listing after it is published.
 - [ ] Optional (CTO P1): switch the "stop early" interstitial to a rewarded interstitial; upgrade `play-services-ads` to 24.x.
 
 ### E. Testing on the phone (debug build installed)
