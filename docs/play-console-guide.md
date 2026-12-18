@@ -200,7 +200,7 @@ Left menu → **Policy and programs → App content → Privacy policy**:
 - Does your app collect or share any of the required user data types? → **Yes**
 - Is all of the user data collected by your app encrypted in transit? → **Yes**
 - Which of the following methods of account creation does your app support? → **My app does not allow users to create an account**
-- Do you provide a way for users to request that their data is deleted? → **Yes** (by email; the policy says so). If asked for a URL, use `https://akanniola.com/omalock/privacy`.
+- Do you provide a way for users to request that their data is deleted? → **Yes** (by email; the policy says so). Delete data URL: `https://akanniola.com/omalock/privacy#delete-data` (steps, what is deleted/kept, retention).
 
 **Data types**: tick exactly these:
 
