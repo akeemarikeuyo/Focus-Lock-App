@@ -78,7 +78,7 @@ Step-by-step instructions, listing text and Data safety answers: **`docs/play-co
   - `play-ready 1080x2140/` (plain screenshots, test ads cropped out) and `raw 1080x2340/` (as captured; too tall for Play)
   - [ ] Optional re-shoots: coach with a real conversation; settings with every item ticked; tablet screenshots only if we want tablet featuring
 - [ ] **Privacy policy URL** → `https://akanniola.com/omalock/privacy`.
-- [ ] **Data safety form** — must match the policy: Analytics (app interactions, device IDs; no app names since 2.0), Crashlytics (crash logs, diagnostics), AdMob (advertising ID, approx. location via IP), coach (messages sent to Google Gemini), optional name + email (Google Sheet), FCM token, Remote Config (Firebase installation ID + app/device info: app version, Android version, language, country, time zone; for app functionality). Encrypted in transit; users can request deletion by email.
+- [x] **Data safety form** (filled 18 Dec 2026, waiting in Managed publishing) — must match the policy: Analytics (app interactions, device IDs; no app names since 2.0), Crashlytics (crash logs, diagnostics), AdMob (advertising ID, approx. location via IP), coach (messages sent to Google Gemini), optional name + email (Google Sheet), FCM token, Remote Config (Firebase installation ID + app/device info: app version, Android version, language, country, time zone; for app functionality). Encrypted in transit; users can request deletion by email.
   - [x] Decided 17 Dec 2026: **dropped** the `app_name` parameter on `distraction_blocked` (`BlockerService.kt`); `privacy.html` updated (notes that 1.x still sent it). So Data safety does **not** include "Installed apps".
 - [ ] App content: Ads = yes; target audience/age matches the policy ("not directed at children under 13"); foreground service `specialUse` declaration still accurate; contact email + website `https://akanniola.com/omalock`.
 - [ ] Upload **signed bundle** to **Internal testing** first; install from Play on the test phone (uninstall the debug build first). Build it in Android Studio → Build → Generate Signed App Bundle or APK → Android App Bundle → release (no signing config in Gradle on purpose: the key + passwords stay with Akeem). Upload key: `C:\Users\Olamide\Documents\focus_lock_key` (alias `key0`, owner "Arikeuyo Akeem", SHA-1 `6D:8B:1D:07:30:BC:E6:9E:AD:54:FA:F3:C0:D2:FC:57:D9:1F:95:9E`; OneDrive sync is off, keep a backup off the laptop). Android Studio writes the AAB to `C:\Users\Olamide\OneDrive\Documents\release\app-release.aab`.
@@ -112,6 +112,7 @@ Step-by-step instructions, listing text and Data safety answers: **`docs/play-co
 - [ ] Reboot / change time zone mid-schedule → lock still starts on time
 
 ### F. Release housekeeping
+- [ ] After 2.0.0 is 100% in production (no 1.x artifact active): remove the **Query all packages** declaration in App content. 2.0 doesn't request `QUERY_ALL_PACKAGES` (verified in the release merged manifest, 18 Dec 2026); it uses a `<queries>` launcher intent.
 - [ ] Merge `omalock-2.0.0` → `main` (and retire `new_feature_branch`) when 2.0.0 ships
 - [ ] Update old marketing assets (store graphics, reels, WhatsApp image) from "Focus Lock App" to omaLOCK
 
