@@ -106,6 +106,7 @@ Step-by-step instructions, listing text and Data safety answers: **`docs/play-co
 - [ ] Settings → Reliability check ticks update after each Fix
 - [ ] One-off lock set this evening for tomorrow 9–17 → shows "Starts tomorrow", locks tomorrow, ends at 17:00
 - [ ] Repeat Daily over **3+ days** without opening the app (the original bug)
+  - 22 Dec 2026: "didn't lock" on the Play build was not a code bug. Uninstalling the debug build (18 Dec) wiped the 10 pm–7 am schedule and the Play install was never activated (adb: "Lock is off", default 9–5 times, no omaLOCK alarm, process killed as "empty" at 22:24). Permissions/battery were all fine. Re-activated 22 Dec 17:37; verified FocusWakeReceiver alarm-clock at 22:00:01 (exactAllowReason=permission) + FocusWatchdogWorker job. **3-day test restarts 22 Dec.** Read-only check script: scratchpad `repeat_diag.sh` (dumpsys alarm / appops / standby bucket / exit-info).
 - [ ] Daily reminder at a chosen time; only one per day; none/celebration if already focused
 - [ ] Coach: chat without email; optional email saved
 - [ ] EEA consent form (use a VPN or UMP debug geography) and ads load after consent
