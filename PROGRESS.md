@@ -117,5 +117,37 @@ Step-by-step instructions, listing text and Data safety answers: **`docs/play-co
 - [ ] Merge `omalock-2.0.0` → `main` (and retire `new_feature_branch`) when 2.0.0 ships
 - [ ] Update old marketing assets (store graphics, reels, WhatsApp image) from "Focus Lock App" to omaLOCK
 
+### G. Next feature (2.1.0): Daily app limits — brainstormed 23 Dec 2026, waiting on Akeem's 4 decisions
+Goal: enforce discipline and cut doomscrolling ("2027 is not for joke"); monetisation is secondary. Start on a new branch off `omalock-2.0.0` (e.g. `omalock-2.1.0`) once 2.0 has ~1 week of clean Crashlytics/vitals.
+
+**User experience**
+- Limit = a group of apps (pick apps, or presets Socials / Games / custom) + daily minutes shared across the group (e.g. Socials 40 min). Optional weekday/weekend amounts.
+- Home card meter "Socials: 28 of 40 min today"; ongoing notification shows the meter; warnings at ~75 %, 5 min left, 1 min left.
+- At 0: existing block screen with "You've used your 40 min of Socials today. Back at <reset time>"; locked until reset.
+- Anti-cheat: lowering a limit applies now; **raising applies tomorrow**; an exhausted limit can't be deleted until reset.
+
+**Escape ("force open") — proposed**: friction screen first, then a **rewarded video ad = +10 min, max 2/day** (escalating: 2nd unlock = 2 ads for 5 min, then none); opt-in **Strict mode** = no escape. Avoid: pay-to-unlock (rewards relapse, Play billing issues) and unlimited ad unlocks.
+Later options: friction tasks (breathing countdown, type a commitment), **omaLOCK Pro** subscription (unlimited groups, history, weekly report, no ads).
+
+**Technical plan**
+- Usage per group = sum of foreground time from `UsageEvents` (ACTIVITY_RESUMED/PAUSED, i.e. MOVE_TO_FOREGROUND/BACKGROUND) since the day's reset, recomputed on demand (nothing stored, survives process death; ~matches Digital Wellbeing). Don't use `queryUsageStats` buckets (inaccurate).
+- New pure, unit-tested logic (like `FocusSchedule`): limit model, usage-from-events, remaining time, reset boundary, raise-tomorrow rule, unlock caps.
+- BlockerService must run whenever any limit is active (not only lock windows): screen-off = no checks (existing), ~2 s polling otherwise, 500 ms while a limited app is in front; precise "limit reached" check scheduled at the moment the budget runs out. Measure battery on the S24.
+- Coexists with schedule locks and coach locks (blocked set = union).
+- Rewarded ad: new AdMob rewarded unit; only after consent (`AdsConsent.canRequestAds`); if no ad/consent, don't trap (strict mode excepted).
+- Play: update the **Foreground service (specialUse) declaration** text + `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` to include "tracks time in user-chosen apps to enforce their daily limits".
+- Privacy: usage stays on the phone; Analytics only counts ("limit_reached", "limit_unlock"), **no app names** (matches privacy.html). Update privacy.html only if something new leaves the phone.
+- Known loopholes (accept for 2.1): uninstall, revoking Usage access (detect + warn notification), mobile web (VPN/Accessibility blocking = Play-risky, later).
+
+**Extras**: "days under limit" streak; coach creates limits ("give me 30 min of TikTok a day") and comments on usage; weekly report + share card ("I saved 4h 20m this week").
+
+**Phasing**: 2.1 = limits + meter/warnings + block + rewarded unlock (cap 2) + strict mode + raise-tomorrow + coach creates limits. 2.2 = friction tasks, under-limit streak, weekly report/share card. Later = Pro, web blocking.
+
+**Decisions needed from Akeem (answer in a new chat, then start):**
+1. Escape when limit is hit: rewarded ad +10 min (max 2/day) + Strict mode as proposed, or different?
+2. Reset time: midnight for everyone, or user-chosen?
+3. omaLOCK Pro subscription: a 2027 goal, or ads only for now?
+4. Timing: start 2.1 now on a new branch, or after ~1 week of clean 2.0 crash data?
+
 ### Later (CTO P2, v2.1+)
 Multiple schedules + day-of-week, Strict Mode (no early unlock), omaLOCK Pro subscription, translations, in-app review prompt.
