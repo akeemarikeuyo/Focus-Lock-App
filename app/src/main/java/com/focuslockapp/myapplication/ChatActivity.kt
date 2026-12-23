@@ -24,8 +24,6 @@ import java.net.URL
 import java.util.Calendar
 import java.text.SimpleDateFormat
 import java.util.Locale
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdView
 
 class ChatActivity : AppCompatActivity() {
 
@@ -37,17 +35,10 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var btnSend: Button
 
     private val GOOGLE_SCRIPT_URL by lazy { getString(R.string.sheets_webhook_url) }
-    private var adView: AdView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_chat)
-
-        // Mobile Ads is started once in FocusLockApp / AdsConsent, never per screen.
-        adView = findViewById(R.id.adViewChat)
-        AdsConsent.gather(this) {
-            if (!isFinishing && !isDestroyed) adView?.loadAd(AdRequest.Builder().build())
-        }
 
         recyclerView = findViewById(R.id.recyclerViewChat)
         etInput = findViewById(R.id.etInput)
@@ -80,21 +71,6 @@ class ChatActivity : AppCompatActivity() {
         updateCoachExtras()
     }
 
-    override fun onResume() {
-        super.onResume()
-        adView?.resume()
-    }
-
-    override fun onPause() {
-        adView?.pause()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        adView?.destroy()
-        adView = null
-        super.onDestroy()
-    }
 
     private val coach by lazy { getString(R.string.coach_name) }
 
