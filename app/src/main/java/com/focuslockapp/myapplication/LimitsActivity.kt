@@ -10,36 +10,38 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Daily limits: today's meters, add / edit, Strict mode. */
+/** Daily limits: today's meters, add / edit, the weekly report and the Strict mode status. */
 class LimitsActivity : AppCompatActivity() {
 
     private lateinit var container: LinearLayout
-    private lateinit var switchStrict: MaterialSwitch
     private var appNames: Map<String, String> = emptyMap()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_limits)
         container = findViewById(R.id.limitsContainer)
-        switchStrict = findViewById(R.id.switchStrict)
 
         findViewById<View>(R.id.btnLimitsBack).setOnClickListener { finish() }
         findViewById<View>(R.id.btnAddLimit).setOnClickListener {
             startActivity(Intent(this, LimitEditActivity::class.java))
         }
-        findViewById<View>(R.id.tvLimitsSetupWarning).setOnClickListener {
-            startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, "Done"))
+        findViewById<View>(R.id.btnWeek).setOnClickListener {
+            startActivity(Intent(this, WeeklyReportActivity::class.java))
         }
-        switchStrict.setOnClickListener { onStrictToggled(switchStrict.isChecked) }
+        findViewById<View>(R.id.tvLimitsSetupWarning).setOnClickListener {
+            startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, getString(R.string.done)))
+        }
+        // Strict mode now covers locks too, so its switch lives in Settings.
+        findViewById<View>(R.id.tvStrictStatus).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
 
         lifecycleScope.launch {
             appNames = withContext(Dispatchers.IO) {
@@ -53,36 +55,19 @@ class LimitsActivity : AppCompatActivity() {
         super.onResume()
         refresh()
         askNotificationsOnce()
+        // First limit made: offer the widget (skipped while the notification prompt is up).
+        if (LimitStore.hasLimits(this) && !notificationPromptShowing) WidgetPrompt.offerOnce(this)
+        notificationPromptShowing = false
     }
 
-    private fun onStrictToggled(on: Boolean) {
-        if (on) {
-            AlertDialog.Builder(this)
-                .setTitle("Turn on Strict mode?")
-                .setMessage("When a limit runs out, there will be no way to get more time until midnight. Turning it off later only takes effect the next day.")
-                .setPositiveButton("Turn on") { _, _ ->
-                    LimitStore.setStrict(this, true)
-                    refresh()
-                }
-                .setNegativeButton("Cancel") { _, _ -> refresh() }
-                .setOnCancelListener { refresh() }
-                .show()
-        } else {
-            LimitStore.setStrict(this, false)
-            refresh()
-        }
-    }
+    private var notificationPromptShowing = false
 
     private fun refresh() {
         findViewById<View>(R.id.tvLimitsSetupWarning).visibility =
             if (LimitStore.hasLimits(this) && !SetupPermissions.isReady(this)) View.VISIBLE else View.GONE
-
-        // Strict mode: on (maybe "off from tomorrow"), or off.
-        val offFrom = LimitStore.strictOffFrom(this)
-        switchStrict.isChecked = LimitStore.isStrict(this) && offFrom == null
-        findViewById<TextView>(R.id.tvStrictHint).text =
-            if (offFrom != null && LimitStore.isStrict(this)) "Strict mode stays on until midnight, then turns off."
-            else getString(R.string.limits_strict_hint)
+        findViewById<TextView>(R.id.tvStrictStatus).setText(
+            if (StrictMode.isOn(this, StrictMode.Kind.LIMITS)) R.string.limits_strict_on else R.string.limits_strict_off
+        )
 
         lifecycleScope.launch {
             val usage = withContext(Dispatchers.IO) { LimitStore.usageToday(this@LimitsActivity) }
@@ -101,7 +86,7 @@ class LimitsActivity : AppCompatActivity() {
             val remaining = LimitStore.remainingMs(this, limit, usage)
             row.findViewById<TextView>(R.id.tvLimitName).text = limit.name
             row.findViewById<TextView>(R.id.tvLimitMeter).text =
-                if (remaining <= 0) "Used up · resets at midnight" else LimitStore.meterText(this, limit, usage)
+                if (remaining <= 0) getString(R.string.limit_used_up) else LimitStore.meterText(this, limit, usage)
             val budget = limit.allowedMs + LimitStore.bonusMinutes(this, limit.id) * 60_000L
             val used = usage.usedMs(limit)
             row.findViewById<LinearProgressIndicator>(R.id.progressLimit).apply {
@@ -110,14 +95,22 @@ class LimitsActivity : AppCompatActivity() {
             }
             val names = limit.packages.map { appNames[it] ?: it.substringAfterLast('.') }.sorted()
             row.findViewById<TextView>(R.id.tvLimitApps).text = when (names.size) {
-                0 -> "No apps"
+                0 -> getString(R.string.limit_no_apps)
                 in 1..4 -> names.joinToString(", ")
-                else -> names.take(3).joinToString(", ") + " +${names.size - 3} more"
+                else -> getString(R.string.limit_apps_more, names.take(3).joinToString(", "), names.size - 3)
             }
-            LimitStore.savedLimit(this, limit.id)?.pending?.let { p ->
+            val saved = LimitStore.savedLimit(this, limit.id)
+            val pendingText = when {
+                saved?.deleteFromDay != null -> getString(R.string.limit_deleting)
+                saved?.pending != null -> getString(
+                    R.string.limit_pending, LimitStore.formatMinutes(this, saved.pending.minutes), saved.pending.packages.size,
+                )
+                else -> null
+            }
+            if (pendingText != null) {
                 row.findViewById<TextView>(R.id.tvLimitPending).apply {
                     visibility = View.VISIBLE
-                    text = "From tomorrow: ${LimitStore.formatMinutes(p.minutes)} · ${p.packages.size} apps"
+                    text = pendingText
                 }
             }
             row.setOnClickListener {
@@ -136,6 +129,7 @@ class LimitsActivity : AppCompatActivity() {
         val prefs = FocusState.prefs(this)
         if (prefs.getBoolean("REQUESTED_NOTIF_PERMISSION", false)) return
         prefs.edit().putBoolean("REQUESTED_NOTIF_PERMISSION", true).apply()
+        notificationPromptShowing = true
         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }

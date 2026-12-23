@@ -59,7 +59,7 @@ class SettingsActivity : AppCompatActivity() {
                 SetupPermissions.openFirst(this, SetupPermissions.exactAlarmIntents(this))
             },
             Check(R.string.perm_battery, R.string.perm_battery_desc, false, { SetupPermissions.hasUnrestrictedBattery(this) }) {
-                Toast.makeText(this, "Tap Battery, then choose Unrestricted", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, R.string.battery_toast, Toast.LENGTH_LONG).show()
                 SetupPermissions.openFirst(this, SetupPermissions.batteryIntents(this))
             },
             Check(R.string.perm_notifications, R.string.perm_notifications_desc, false, { SetupPermissions.hasNotifications(this) }) {
@@ -92,18 +92,26 @@ class SettingsActivity : AppCompatActivity() {
             }, ReminderSettings.hour(this), ReminderSettings.minute(this), false).show()
         }
 
+        // Strict mode
+        findViewById<MaterialSwitch>(R.id.switchStrictLimits).setOnClickListener { v ->
+            onStrictToggled(StrictMode.Kind.LIMITS, (v as MaterialSwitch).isChecked)
+        }
+        findViewById<MaterialSwitch>(R.id.switchStrictLocks).setOnClickListener { v ->
+            onStrictToggled(StrictMode.Kind.LOCKS, (v as MaterialSwitch).isChecked)
+        }
+
         // Coach
         findViewById<View>(R.id.btnResetCoach).setOnClickListener {
             confirm("Reset coach profile?", "The coach forgets your name and email and the chat is cleared.") {
                 CoachProfile.reset(this)
                 CoachProfile.clearChat(this)
-                Toast.makeText(this, "Coach profile reset", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.coach_profile_reset_done, Toast.LENGTH_SHORT).show()
             }
         }
         findViewById<View>(R.id.btnClearChat).setOnClickListener {
             confirm("Clear chat?", "Your conversation with the coach will be deleted.") {
                 CoachProfile.clearChat(this)
-                Toast.makeText(this, "Chat cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.chat_cleared, Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -156,6 +164,37 @@ class SettingsActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.btnPrivacyOptions).visibility =
             if (AdsConsent.isPrivacyOptionsRequired(this)) View.VISIBLE else View.GONE
+
+        // Strict mode: "on" until midnight shows as off, with a "stays on until midnight" hint.
+        bindStrict(StrictMode.Kind.LIMITS, R.id.switchStrictLimits, R.id.tvStrictLimitsHint, R.string.strict_limits_hint)
+        bindStrict(StrictMode.Kind.LOCKS, R.id.switchStrictLocks, R.id.tvStrictLocksHint, R.string.strict_locks_hint)
+    }
+
+    private fun bindStrict(kind: StrictMode.Kind, switchId: Int, hintId: Int, hintRes: Int) {
+        val turningOff = StrictMode.isTurningOff(this, kind)
+        findViewById<MaterialSwitch>(switchId).isChecked = StrictMode.isOn(this, kind) && !turningOff
+        findViewById<TextView>(hintId).setText(if (turningOff) R.string.strict_turning_off else hintRes)
+    }
+
+    private fun onStrictToggled(kind: StrictMode.Kind, on: Boolean) {
+        if (!on) {
+            StrictMode.set(this, kind, false)
+            refresh()
+            return
+        }
+        val limits = kind == StrictMode.Kind.LIMITS
+        AlertDialog.Builder(this)
+            .setTitle(R.string.strict_confirm_title)
+            .setMessage(if (limits) R.string.strict_confirm_limits else R.string.strict_confirm_locks)
+            .setPositiveButton(R.string.turn_on) { _, _ ->
+                StrictMode.set(this, kind, true)
+                com.google.firebase.analytics.FirebaseAnalytics.getInstance(this)
+                    .logEvent(if (limits) "strict_limits_on" else "strict_locks_on", null)
+                refresh()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> refresh() }
+            .setOnCancelListener { refresh() }
+            .show()
     }
 
     /**
@@ -178,7 +217,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun openNotificationSettings() {
-        Toast.makeText(this, "Turn on notifications for ${getString(R.string.app_name)}", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(R.string.notifications_toast, getString(R.string.app_name)), Toast.LENGTH_LONG).show()
         SetupPermissions.openFirst(this, SetupPermissions.notificationIntents(this))
     }
 
@@ -200,8 +239,8 @@ class SettingsActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(message)
-            .setPositiveButton("OK") { _, _ -> onConfirm() }
-            .setNegativeButton("Cancel", null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> onConfirm() }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 }

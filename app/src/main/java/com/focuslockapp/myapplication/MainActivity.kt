@@ -34,13 +34,6 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.interstitial.InterstitialAd
-import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.firebase.analytics.FirebaseAnalytics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,11 +52,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var checkRepeat: CompoundButton
     private lateinit var tvAttemptsCount: TextView
 
-    private var adView: AdView? = null
-    private var mInterstitialAd: InterstitialAd? = null
-    private var isStopPending = false
-    private val adWaitHandler = Handler(Looper.getMainLooper())
-    private var adWaitRunnable: Runnable? = null
+    // Stopping a lock early costs a rewarded ad (2.1.0; the home banner was removed).
+    private lateinit var stopAds: RewardedAds
 
     private lateinit var firebaseAnalytics: FirebaseAnalytics
 
@@ -93,7 +83,6 @@ class MainActivity : AppCompatActivity() {
     private var endHour = FocusState.DEFAULT_END_HOUR; private var endMin = 0
 
     companion object {
-        private const val AD_WAIT_TIMEOUT_MS = 6000L
         private const val KEY_RELIABILITY_PROMPT_SHOWN = "RELIABILITY_PROMPT_SHOWN"
         private const val STATE_PENDING_RELIABILITY = "pendingReliabilityFollowUp"
 
@@ -122,16 +111,16 @@ class MainActivity : AppCompatActivity() {
         firebaseAnalytics.logEvent(FirebaseAnalytics.Event.APP_OPEN, null)
 
         setContentView(R.layout.activity_main)
-        adView = findViewById(R.id.adView)
+        stopAds = RewardedAds(this, AdUnits.REWARDED_STOP_EARLY)
 
-        // Ads only after consent is known (EEA/UK users see Google's consent form once).
-        AdsConsent.gather(this) {
-            if (isFinishing || isDestroyed) return@gather
-            adView?.loadAd(AdRequest.Builder().build())
-            if (mInterstitialAd == null) loadPunishmentAd()
+        // Ads only after consent is known (EEA/UK users see Google's consent form once). No ad
+        // is shown here any more; this keeps consent ready for the rewarded ads.
+        AdsConsent.gather(this) {}
+
+        // Stats card opens the weekly report (which has the share button).
+        findViewById<CardView>(R.id.cardDistractionShare)?.setOnClickListener {
+            startActivity(Intent(this, WeeklyReportActivity::class.java))
         }
-
-        findViewById<CardView>(R.id.cardDistractionShare)?.setOnClickListener { shareScore() }
 
         initUI()
 
@@ -141,19 +130,6 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
-    }
-
-    private fun shareScore() {
-        val streak = FocusState.streakDays(this)
-        val streakText = if (streak >= 2) " and I'm on a $streak-day focus streak 🔥" else ""
-        val playStoreLink = "https://play.google.com/store/apps/details?id=$packageName"
-        val shareMessage = getString(R.string.share_message, FocusState.blockCount(this), streakText, playStoreLink)
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            putExtra(Intent.EXTRA_TEXT, shareMessage)
-            type = "text/plain"
-        }
-        startActivity(Intent.createChooser(sendIntent, "Flex your Focus Score"))
-        firebaseAnalytics.logEvent("share_score_clicked", null)
     }
 
     private fun enableBootReceiver() {
@@ -176,7 +152,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        adView?.resume()
         // If a lock should be running but its service was killed, bring it back. (From the
         // foreground this is always allowed, which also clears any "tap to activate" alert.)
         FocusState.syncService(this)
@@ -184,18 +159,18 @@ class MainActivity : AppCompatActivity() {
         FocusMessagingService.subscribeIfNeeded(this)
         uiRefreshHandler.removeCallbacks(uiRefreshRunnable)
         uiRefreshHandler.post(uiRefreshRunnable)
+        LimitsWidget.updateAll(this)
+        // At a good moment (streaks, many blocks) and rarely: Google's in-app review card.
+        uiRefreshHandler.postDelayed({ if (!isFinishing) ReviewPrompt.maybeAsk(this) }, 1500)
     }
 
     override fun onPause() {
-        adView?.pause()
         super.onPause()
-        uiRefreshHandler.removeCallbacks(uiRefreshRunnable)
+        uiRefreshHandler.removeCallbacksAndMessages(null)
     }
 
     override fun onDestroy() {
-        adView?.destroy()
-        adView = null
-        adWaitRunnable?.let { adWaitHandler.removeCallbacks(it) }
+        stopAds.cancel()
         super.onDestroy()
     }
 
@@ -224,13 +199,11 @@ class MainActivity : AppCompatActivity() {
         val count = FocusState.blockCount(this)
         tvAttemptsCount.text = "$count"
         findViewById<TextView>(R.id.tvAttemptsTitle)?.text =
-            if (count == 1) "distraction blocked" else "distractions blocked"
+            resources.getQuantityString(R.plurals.distractions_blocked, count)
         val streak = FocusState.streakDays(this)
-        findViewById<TextView>(R.id.tvStreak)?.text = when (streak) {
-            0 -> "Start a focus session to begin a streak"
-            1 -> "🔥 1-day focus streak"
-            else -> "🔥 $streak-day focus streak"
-        }
+        focusStreakText = if (streak == 0) getString(R.string.streak_none)
+        else resources.getQuantityString(R.plurals.focus_streak, streak, streak)
+        findViewById<TextView>(R.id.tvStreak)?.text = focusStreakText
 
         // Status card
         val blockingNow = FocusState.isBlockingNow(this)
@@ -258,7 +231,12 @@ class MainActivity : AppCompatActivity() {
         // One main button: Activate when off, Stop (with ad hint) when on
         btnStart.visibility = if (lockOn) View.GONE else View.VISIBLE
         btnStop.visibility = if (lockOn) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.tvStopHint)?.visibility = if (lockOn) View.VISIBLE else View.GONE
+        val strictBlocksStop = StrictMode.blocksStopNow(this)
+        btnStop.alpha = if (strictBlocksStop) 0.45f else 1f
+        findViewById<TextView>(R.id.tvStopHint)?.apply {
+            visibility = if (lockOn) View.VISIBLE else View.GONE
+            text = if (strictBlocksStop) getString(R.string.stop_strict_hint, lockEndText()) else getString(R.string.stop_hint)
+        }
 
         // Schedule can't be edited while manual focus mode is on — make that visible.
         val editable = !FocusState.isManualActive(this)
@@ -270,7 +248,21 @@ class MainActivity : AppCompatActivity() {
         refreshLimitsCard()
     }
 
-    /** "Socials 28 of 40 min · Games 5 of 30 min" (usage is read off the main thread). */
+    private var focusStreakText = ""
+
+    /** When the running lock ends, e.g. "7:00 am" (for the Strict mode message). */
+    private fun lockEndText(): String {
+        val now = System.currentTimeMillis()
+        var end = 0L
+        if (FocusState.isAiLockActive(this, now)) end = FocusState.aiLockEndMillis(this)
+        if (FocusState.isManualBlockingNow(this, now)) end = maxOf(end, FocusState.manualEndMillis(this, now) ?: 0L)
+        return SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date(end))
+    }
+
+    /**
+     * Limits card ("Socials 28 of 40 min · Games 5 of 30 min") and the under-limit streak next to
+     * the focus streak. Usage is read off the main thread.
+     */
     private fun refreshLimitsCard() {
         val tv = findViewById<TextView>(R.id.tvLimitsDetail) ?: return
         if (!LimitStore.hasLimits(this)) {
@@ -278,14 +270,22 @@ class MainActivity : AppCompatActivity() {
             return
         }
         lifecycleScope.launch {
-            val usage = withContext(Dispatchers.IO) { LimitStore.usageToday(this@MainActivity) }
+            val (usage, underStreak) = withContext(Dispatchers.IO) {
+                val u = LimitStore.usageToday(this@MainActivity)
+                u to LimitStore.underLimitStreak(this@MainActivity, u)
+            }
             if (isFinishing || isDestroyed) return@launch
             tv.text = when {
-                !SetupPermissions.isReady(this@MainActivity) -> "Paused: a permission is off. Tap to fix."
-                else -> LimitStore.limits(this@MainActivity).joinToString(" · ") { limit ->
-                    if (LimitStore.remainingMs(this@MainActivity, limit, usage) <= 0) "${limit.name} used up"
-                    else "${limit.name} ${LimitStore.meterText(this@MainActivity, limit, usage)}"
+                !SetupPermissions.isReady(this@MainActivity) -> getString(R.string.limits_card_paused)
+                else -> LimitStore.limits(this@MainActivity).joinToString(getString(R.string.stats_separator)) { limit ->
+                    if (LimitStore.remainingMs(this@MainActivity, limit, usage) <= 0) getString(R.string.limits_card_used_up, limit.name)
+                    else getString(R.string.limits_card_item, limit.name, LimitStore.meterText(this@MainActivity, limit, usage))
                 }
+            }
+            ReviewPrompt.rememberUnderLimitStreak(this@MainActivity, underStreak)
+            if (underStreak > 0) {
+                findViewById<TextView>(R.id.tvStreak)?.text = focusStreakText + getString(R.string.stats_separator) +
+                    resources.getQuantityString(R.plurals.under_limit_streak, underStreak, underStreak)
             }
         }
     }
@@ -302,7 +302,7 @@ class MainActivity : AppCompatActivity() {
     /** True (and tells the user) if focus mode is on, so its schedule can't be edited. */
     private fun blockIfLocked(): Boolean {
         if (!FocusState.isManualActive(this)) return false
-        Toast.makeText(this, "Stop the lock first to change apps or times.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.stop_lock_first, Toast.LENGTH_SHORT).show()
         return true
     }
 
@@ -364,7 +364,7 @@ class MainActivity : AppCompatActivity() {
         btnStart.setOnClickListener {
             if (selectedPackages.isEmpty()) {
                 // Ask for apps first, so nobody does setup only to hit "select an app".
-                Toast.makeText(this, "Select at least one app to lock first.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.select_app_first, Toast.LENGTH_SHORT).show()
             } else if (!SetupPermissions.isReady(this)) {
                 openSetup(thenStartLock = true)
             } else {
@@ -373,7 +373,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnStop.setOnClickListener { showAdAndStop() }
+        btnStop.setOnClickListener { onStopClicked() }
 
         appList.layoutManager = LinearLayoutManager(this)
         appList.addItemDecoration(androidx.recyclerview.widget.DividerItemDecoration(this, LinearLayoutManager.VERTICAL))
@@ -390,66 +390,40 @@ class MainActivity : AppCompatActivity() {
         updateSelectedCount()
     }
 
-    private fun loadPunishmentAd() {
-        if (!AdsConsent.canRequestAds(this)) return
-        InterstitialAd.load(this, "ca-app-pub-4473657267431851/7118665351", AdRequest.Builder().build(),
-            object : InterstitialAdLoadCallback() {
-                override fun onAdFailedToLoad(adError: LoadAdError) {
-                    mInterstitialAd = null
-                    // If the user is waiting on this load to unlock, don't leave them stuck.
-                    if (isStopPending) cancelAdWaitAndUnlock("Couldn't load an ad — unlocking anyway.")
-                }
-                override fun onAdLoaded(interstitialAd: InterstitialAd) {
-                    mInterstitialAd = interstitialAd
-                    if (isStopPending) {
-                        isStopPending = false
-                        adWaitRunnable?.let { adWaitHandler.removeCallbacks(it) }
-                        adWaitRunnable = null
-                        showAdAndStop()
-                    }
-                }
-            })
-    }
-
-    /** Stops the block immediately, cancelling any pending ad-wait timeout, with a toast explaining why. */
-    private fun cancelAdWaitAndUnlock(message: String) {
-        isStopPending = false
-        adWaitRunnable?.let { adWaitHandler.removeCallbacks(it) }
-        adWaitRunnable = null
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        stopBlockingService()
-    }
-
-    private fun showAdAndStop() {
-        val ad = mInterstitialAd
-        if (ad != null) {
-            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-                override fun onAdDismissedFullScreenContent() {
-                    stopBlockingService()
-                    mInterstitialAd = null
-                    loadPunishmentAd()
-                }
-                override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                    stopBlockingService()
-                    mInterstitialAd = null
-                }
-            }
-            ad.show(this)
-        } else if (!AdsConsent.canRequestAds(this)) {
-            // No ad consent yet (or the form failed): never trap the user in a lock.
-            stopBlockingService()
-        } else {
-            isStopPending = true
-            // Never make the user wait indefinitely for an ad — give up and unlock after a few seconds.
-            adWaitRunnable?.let { adWaitHandler.removeCallbacks(it) }
-            val runnable = Runnable {
-                if (isStopPending) cancelAdWaitAndUnlock("Ad took too long to load — unlocking anyway.")
-            }
-            adWaitRunnable = runnable
-            adWaitHandler.postDelayed(runnable, AD_WAIT_TIMEOUT_MS)
-            Toast.makeText(this, "Loading Ad... Please wait ⏳", Toast.LENGTH_SHORT).show()
-            loadPunishmentAd()
+    /**
+     * Stop Lock: refused while Strict mode covers the running lock; otherwise the user opts in to
+     * a rewarded ad and the lock stops once it's watched (or if no ad can be shown: never trap).
+     * Closing the ad early keeps the lock on.
+     */
+    private fun onStopClicked() {
+        if (StrictMode.blocksStopNow(this)) {
+            Toast.makeText(this, getString(R.string.stop_strict_toast, lockEndText()), Toast.LENGTH_LONG).show()
+            return
         }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.stop_confirm_title)
+            .setMessage(R.string.stop_confirm_message)
+            .setPositiveButton(R.string.stop_watch_ad) { _, _ ->
+                btnStop.isEnabled = false
+                stopAds.show(1, object : RewardedAds.Listener {
+                    override fun onDone(watched: Boolean) {
+                        btnStop.isEnabled = true
+                        firebaseAnalytics.logEvent("lock_stopped_early", Bundle().apply { putLong("watched", if (watched) 1L else 0L) })
+                        stopBlockingService()
+                    }
+
+                    override fun onSkipped() {
+                        btnStop.isEnabled = true
+                        Toast.makeText(this@MainActivity, R.string.stop_watch_whole_ad, Toast.LENGTH_SHORT).show()
+                    }
+
+                    override fun onSlow() {
+                        Toast.makeText(this@MainActivity, R.string.stop_ad_slow, Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+            .setNegativeButton(R.string.keep_focusing, null)
+            .show()
     }
 
     private fun loadSavedSettings() {
@@ -488,7 +462,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startBlockingService() {
         if (selectedPackages.isEmpty()) {
-            Toast.makeText(this, "Select at least one app to lock first.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.select_app_first, Toast.LENGTH_SHORT).show()
             return
         }
         // Saves apps + times + repeat (so a reboot/update/tile restart behaves the same),
@@ -501,7 +475,7 @@ class MainActivity : AppCompatActivity() {
         refreshStats()
         // Say whether blocking has started or is waiting for the start time.
         val blockingNow = FocusState.isManualBlockingNow(this)
-        val title = if (blockingNow) "Focus Mode active 🔒" else "Focus Mode scheduled 🔒"
+        val title = getString(if (blockingNow) R.string.focus_active else R.string.focus_scheduled)
         Toast.makeText(this, "$title\n${FocusState.statusText(this)}", Toast.LENGTH_LONG).show()
         afterActivationFollowUp(needsToWakeLater = checkRepeat.isChecked || !blockingNow)
     }
@@ -519,6 +493,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (needsToWakeLater && suggestReliabilityOnce()) return
+        if (WidgetPrompt.offerOnce(this)) return
         if (suggestQuickSettingsTileOnce()) return
         maybeSuggestUnrestrictedBattery()
     }
@@ -568,12 +543,11 @@ class MainActivity : AppCompatActivity() {
             if (needsBattery) add("• ${getString(R.string.perm_battery)}: ${getString(R.string.perm_battery_desc).lowercase()}")
         }
         AlertDialog.Builder(this)
-            .setTitle("Make sure your lock starts on time ⏰")
+            .setTitle(R.string.on_time_title)
             .setMessage(
-                "This lock has to start by itself later. Two settings make that reliable:\n\n" +
-                    steps.joinToString("\n") + "\n\nYou can change these any time in ⚙️ Settings."
+                getString(R.string.on_time_message, steps.joinToString("\n"))
             )
-            .setPositiveButton("Turn on") { _, _ ->
+            .setPositiveButton(R.string.turn_on) { _, _ ->
                 when {
                     // Both missing: Settings → Reliability check has a Fix button for each,
                     // so the user can do both in one place.
@@ -582,7 +556,7 @@ class MainActivity : AppCompatActivity() {
                     else -> SetupPermissions.openFirst(this, SetupPermissions.batteryIntents(this))
                 }
             }
-            .setNegativeButton("Not now", null)
+            .setNegativeButton(R.string.not_now, null)
             .show()
         return true
     }
@@ -598,15 +572,14 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putBoolean("BATTERY_PROMPT_SHOWN", true).apply()
 
         AlertDialog.Builder(this)
-            .setTitle("Keep your locks reliable 🔋")
+            .setTitle(R.string.battery_title)
             .setMessage(
-                "Your phone may put ${getString(R.string.app_name)} to sleep to save battery, which can " +
-                    "delay locks and your daily reminder.\n\nOn the next screen, tap Battery and choose Unrestricted."
+                getString(R.string.battery_message, getString(R.string.app_name))
             )
-            .setPositiveButton("Open settings") { _, _ ->
+            .setPositiveButton(R.string.open_settings) { _, _ ->
                 SetupPermissions.openFirst(this, SetupPermissions.batteryIntents(this))
             }
-            .setNegativeButton("Not now", null)
+            .setNegativeButton(R.string.not_now, null)
             .show()
     }
 
@@ -633,14 +606,11 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             AlertDialog.Builder(this)
-                .setTitle("Tip: start focus in one tap ⚡")
+                .setTitle(R.string.tile_title)
                 .setMessage(
-                    "Add $appName to your Quick Settings:\n\n" +
-                        "1. Swipe down twice from the top of the screen.\n" +
-                        "2. Tap the ✏️ Edit (pencil) button.\n" +
-                        "3. Drag the $appName tile into your tiles."
+                    getString(R.string.tile_message, appName)
                 )
-                .setPositiveButton("Got it", null)
+                .setPositiveButton(R.string.got_it, null)
                 .show()
         }
         return true
@@ -649,7 +619,7 @@ class MainActivity : AppCompatActivity() {
     private fun stopBlockingService() {
         FocusState.stopAll(this)
         refreshStats()
-        Toast.makeText(this, "Lock stopped", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.lock_stopped, Toast.LENGTH_SHORT).show()
     }
 
     private fun loadInstalledApps() {

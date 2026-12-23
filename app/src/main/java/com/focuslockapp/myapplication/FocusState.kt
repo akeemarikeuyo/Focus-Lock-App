@@ -202,6 +202,14 @@ object FocusState {
         return oneOffWindow(context, now)?.startMillis?.takeIf { it > now }
     }
 
+    /** When the lock that is blocking now ends; null if none is blocking or it's "always on". */
+    fun blockingEndMillis(context: Context, now: Long = System.currentTimeMillis()): Long? {
+        var end = 0L
+        if (isAiLockActive(context, now)) end = aiLockEndMillis(context)
+        if (isManualBlockingNow(context, now)) end = maxOf(end, manualEndMillis(context, now) ?: return null)
+        return end.takeIf { it > now }
+    }
+
     /** Manual session ends at this time today/tonight (for the block screen countdown). */
     fun manualEndMillis(context: Context, now: Long = System.currentTimeMillis()): Long? {
         val start = startMinute(context)

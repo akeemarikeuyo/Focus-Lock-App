@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:ignore="ForegroundServicesPolicy" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Android 16+: the lock countdown may show as a Live Update -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
     <!-- Needed for BootReceiver: it was declared without this, so it never ran after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
@@ -53,6 +55,10 @@
 
         <activity
             android:name=".LimitsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".WeeklyReportActivity"
             android:exported="false" />
 
         <activity
@@ -121,6 +127,30 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/brand_primary" />
+
+        <!-- Home screen widget: daily limits left + lock status -->
+        <receiver
+            android:name=".LimitsWidget"
+            android:exported="false"
+            android:label="@string/limits_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/limits_widget_info" />
+        </receiver>
+
+        <!-- Shares the weekly report image (cache/shared/ only) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <service
             android:name=".FocusTileService"

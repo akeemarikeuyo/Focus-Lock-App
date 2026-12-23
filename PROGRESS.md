@@ -1,6 +1,6 @@
 # omaLOCK 2.0.0 — progress
 
-**Last updated:** 23 December 2026 (2.1.0 daily limits started on `omalock-2.1.0`, section H)
+**Last updated:** 23 December 2026 (2.1.0 on `omalock-2.1.0`: daily limits + improvements batch, section H)
 **Status:** code for 2.0.0 is done and on a branch. **Not released.** Icon set + palette done (section A). Next: section B — draft the Play Store listing and the Play Console checklist; then Firebase / AdMob changes, then internal testing.
 
 Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antigravity). This file tracks what has actually been done against it.
@@ -20,7 +20,7 @@ Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antig
 Do **not** work in `C:\Users\Olamide\OneDrive\Desktop\MyApplication` — it's a partial copy with a broken `.git`.
 `app/src/main/res/values/secrets.xml` (Sheets webhook) and `app/google-services.json` are gitignored; both are needed to build.
 
-Build + test: `./gradlew testDebugUnitTest assembleDebug` (54 unit tests, all passing). Release: `./gradlew bundleRelease` (R8 on).
+Build + test: `./gradlew testDebugUnitTest assembleDebug` (101 unit tests on `omalock-2.1.0`, all passing). Release: `./gradlew bundleRelease` (R8 on).
 
 ---
 
@@ -176,13 +176,32 @@ What's in it:
 - [ ] Create Socials with a 2–3 min limit → warning at 1 min left → block screen at 0 with countdown to midnight
 - [ ] "I need more time" → test ad → +10 min and the app reopens; 2nd time asks for 2 ads (+5); 3rd time no button
 - [ ] Skip the ad halfway → no time added, offer shown again
-- [ ] Strict mode on → no button; switch off → still strict until midnight
+- [ ] Settings → Strict mode on → no "I need more time" and Stop Lock refused (unless the lock is "always on"); switch off → still strict until midnight
 - [ ] Raise a limit → "From tomorrow" shown, today unchanged; lower it → applies at once; remove an app → still limited today
-- [ ] Delete a used-up limit → refused; delete a fresh one → service stops if nothing else needs it
+- [ ] Delete an older limit → "Deleted · stops at midnight", "Keep this limit" undoes it; delete one made today → gone at once, service stops if nothing else needs it
+- [ ] Stop Lock (not strict) → confirm → test rewarded ad → lock stops; skip the ad → lock stays
+- [ ] Stats card → Your week (bars, saved time, days under) → Share my week → image + text in the share sheet
+- [ ] Add the omaLOCK widget → shows time left per limit and the lock status; updates within ~5 s while the service runs
+- [ ] Under-limit streak shows on home after a full day without running out (needs a day to pass)
 - [ ] Usage matches Digital Wellbeing (±1–2 min) after a normal day; an app open across midnight counts from 00:00
 - [ ] Limits + a schedule lock at the same time; Stop Lock keeps limits running
 - [ ] Reboot → limits still enforced; revoke Usage access → home card and Limits screen say "paused"
 - [ ] Coach: "give me 30 minutes of TikTok a day" → confirm → limit created
 
+**Improvements batch (23 Dec 2026, not committed yet):** items 1, 2, 4, 5, 6, 9, 12, 13 of the improvement list (8, schedules by weekday, dropped for now). Tests 101 pass, debug + release compile, lint 0 errors, installed on the S24 (no crash on launch).
+- (1) Deleting a limit made on an earlier day takes effect at midnight (`deleteFromDay`, "Keep this limit" undoes it); one made today goes at once.
+- (2) Strict mode in **Settings**, **two switches** (user choice, 23 Dec 2026): "No extra time on daily limits" (`LIMITS_STRICT`) and "No stopping a lock early" (`LOCKS_STRICT`; an "always on" lock can still be stopped). Each: on applies at once, off waits until midnight. Analytics `strict_limits_on` / `strict_locks_on`.
+- (4) In-app review (`ReviewPrompt`, Play Review 2.0.2): after a ≥3-day focus streak, ≥3-day under-limit streak or 20 blocks; installed ≥3 days, ≥60 days apart, max 3 times.
+- (5) Weekly report (`WeeklyReportActivity`, opened from the home stats card / Limits screen): time on limited apps per day, time saved vs the 7-day average before each limit (`LIMITS_BASELINES_V1`), days under, blocks, unlocks. Share = 1080×1350 image via FileProvider. Day history (`LimitHistory`, 60 days) lives in FocusDeviceState (not backed up, never leaves the phone).
+- (6) Under-limit streak: days in a row where no limit ran out, shown on home.
+- (9) Home screen widget (`LimitsWidget`): time left per limit + lock status; pushed from `BlockerService` only when the text changes.
+- (12) Home: banner ad and "Developed by" footer removed; stats card opens the weekly report.
+- (13) Hardcoded texts moved to `strings.xml` (layouts, dialogs, toasts; coach chat lines stay in code). Stop Lock early is now a **rewarded** ad (was interstitial). Ads SDK **stays 23.6.0**: 24.x/25.x need Kotlin 2.2+/2.4 (project is 2.0.21) — upgrade Kotlin + AGP as its own task.
+- Now unused in AdMob: banner "Focus_Lock_Banner" and the Stop-button interstitial (leave them; no harm). Chat screen banner kept.
+- Widget offer (`WidgetPrompt`): once, after the first lock or first limit → system "Add to home screen" sheet (skipped if a widget exists). Lock screen: ongoing notification is `VISIBILITY_PUBLIC`, own group (Android 16 auto-grouping hid its text), status as title + a public version ("🔒 Locked until 11:45 pm" + countdown) for Samsung "Hide content". While a lock blocks: countdown + `requestPromotedOngoing` (Live Update; Android grants PROMOTED_ONGOING on the S24, but Samsung's Now Bar doesn't show it). Third-party lock screen widgets aren't possible on Samsung; widget declares `keyguard` anyway.
+- **End-to-end phone test 23 Dec 2026 (debug, S24, Android 17):** all pass — 1-min limit → block screen → 2 test ads → +5 min, app reopens; meter 3 of 6 min; widget updates (limit + lock); coach "block socials 15 min" → lock; lock screen shows locked-until + countdown; weekly report + share image; Strict mode on → Stop Lock refused with toast + hint; delete a limit made today → gone at once. Fixed during test: "time saved" overclaimed on a day in progress (now prorated: `LimitHistory.proratedBaseline`), blocks-this-week 0 when the day began on an older build, progress bar end dots. 102 unit tests pass. Test data then cleared from the phone (limits, strict, history, prompt flags). Screenshots: `C:\Users\Olamide\Pictures\omaLOCK 2.1.0 screens` (no Instagram, notification shade or lock screen wallpaper in them).
+- Not yet tested: "Deleted · stops at midnight" + Keep (needs a limit from an earlier day), Strict on the limit block screen, under-limit streak (needs a full day), review prompt (needs 3 days installed).
+- New release item: optional separate Rewarded unit "Stop lock early" (release currently reuses "Limit unlock", so AdMob reports mix the two).
+
 ### Later (CTO P2, v2.1+)
-Multiple schedules + day-of-week, Strict Mode (no early unlock), omaLOCK Pro subscription, translations, in-app review prompt.
+Multiple schedules + day-of-week, omaLOCK Pro subscription, translations, Kotlin 2.2+ / ads SDK upgrade.

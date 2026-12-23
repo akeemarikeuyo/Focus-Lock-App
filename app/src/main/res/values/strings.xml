@@ -25,7 +25,7 @@
 
     <!-- Home -->
     <string name="settings">Settings</string>
-    <string name="share_message">I\'ve blocked %1$d distractions with omaLOCK 🔒%2$s. Can you beat my focus score?\n\n%3$s</string>
+    <string name="back">Back</string>
 
     <!-- Settings -->
     <string name="settings_reliability">Reliability check</string>
@@ -58,14 +58,224 @@
     <string name="limits_setup_warning">⚠️ Limits are paused: omaLOCK needs Usage access and Display over other apps. Tap to fix.</string>
     <string name="limits_empty">No limits yet. Start with your socials.</string>
     <string name="limits_add">＋  Add a limit</string>
-    <string name="limits_strict_title">Strict mode</string>
-    <string name="limits_strict_switch">No \"I need more time\"</string>
-    <string name="limits_strict_hint">When a limit runs out, there\'s no way to unlock it until midnight. Turning this off takes effect tomorrow.</string>
-    <string name="limits_rules">How limits work: lowering a limit or adding apps works right away. Raising a limit or removing apps starts tomorrow. A used-up limit can\'t be deleted until midnight. Limits reset at midnight. Your usage never leaves your phone.</string>
+    <string name="limits_week_button">📊  Your week</string>
+    <string name="limits_strict_on">🔒 Strict mode is on: no extra time when a limit runs out. Change it in Settings.</string>
+    <string name="limits_strict_off">Strict mode is off. Turn it on in Settings to remove \"I need more time\".</string>
+    <string name="limits_rules">How limits work: lowering a limit or adding apps works right away. Raising a limit, removing apps or deleting it takes effect tomorrow. Limits reset at midnight. Your usage never leaves your phone.</string>
+    <string name="limits_card_empty">Cut doomscrolling: give apps a daily time budget</string>
+    <string name="limits_card_paused">Paused: a permission is off. Tap to fix.</string>
+    <string name="limits_card_used_up">%1$s used up</string>
+    <string name="limits_card_item">%1$s %2$s</string>
+    <string name="limit_meter">%1$d of %2$s</string>
+    <string name="limit_used_up">Used up · resets at midnight</string>
+    <string name="limit_no_apps">No apps</string>
+    <string name="limit_apps_more">%1$s +%2$d more</string>
+    <string name="limit_pending">From tomorrow: %1$s · %2$d apps</string>
+    <string name="limit_deleting">Deleted · stops at midnight</string>
+    <string name="duration_min">%1$d min</string>
+    <string name="duration_h">%1$d h</string>
+    <string name="duration_h_min">%1$d h %2$d min</string>
+
+    <!-- Limit editor -->
     <string name="limits_new">New limit</string>
     <string name="limits_edit">Edit limit</string>
     <string name="limits_name_hint">Name, e.g. Socials</string>
     <string name="limits_delete">Delete</string>
+    <string name="limits_keep">Keep this limit</string>
     <string name="limits_save">Save</string>
-    <string name="limits_card_empty">Cut doomscrolling: give apps a daily time budget</string>
+    <string name="preset_socials">Socials</string>
+    <string name="preset_games">Games</string>
+    <string name="preset_custom">Custom</string>
+    <string name="limit_default_name">My limit</string>
+    <string name="edit_minutes">Daily limit: %1$s</string>
+    <string name="edit_hint_new">Today it counts from now; from tomorrow the whole day counts. Raising it later only takes effect the next day.</string>
+    <string name="edit_hint_looser">More time or fewer apps starts tomorrow. Today stays at %1$s.</string>
+    <string name="edit_hint_stricter">Lowering a limit or adding apps works right away.</string>
+    <string name="edit_hint_deleting">This limit was deleted and stops at midnight. Tap \"Keep this limit\" to keep it.</string>
+    <plurals name="edit_apps_count">
+        <item quantity="one">Apps: %1$d selected</item>
+        <item quantity="other">Apps: %1$d selected</item>
+    </plurals>
+    <string name="search_apps">🔍  Search apps</string>
+    <string name="tag_social">Social</string>
+    <string name="tag_game">Game</string>
+    <string name="pick_one_app">Pick at least one app.</string>
+    <string name="no_games_found">No games found. Pick apps below.</string>
+    <string name="limit_created">%1$s: %2$s a day ✅</string>
+    <string name="limit_saved">Saved ✅</string>
+    <string name="limit_saved_looser">Saved. The looser part starts tomorrow.</string>
+    <string name="delete_limit_title">Delete this limit?</string>
+    <string name="delete_limit_now">%1$s will be removed now.</string>
+    <string name="delete_limit_tomorrow">%1$s keeps working until midnight, then it\'s gone. You can change your mind until then.</string>
+    <string name="limit_deleted_tomorrow">%1$s stops at midnight.</string>
+    <string name="limit_kept">Kept ✅</string>
+
+    <!-- Block screen -->
+    <string name="blocked_mode_lock">%1$s MODE</string>
+    <string name="blocked_mode_default">Focus</string>
+    <string name="blocked_title_lock">This app is locked right now</string>
+    <string name="blocked_until_lock">until it unlocks</string>
+    <string name="blocked_mode_limit">DAILY LIMIT</string>
+    <string name="blocked_title_limit">You\'ve used your %1$s of %2$s today</string>
+    <string name="blocked_until_limit">until midnight, when it resets</string>
+    <string name="blocked_strict">Strict mode is on: no unlocks. See you at midnight.</string>
+    <string name="blocked_no_unlocks">You\'ve used today\'s %1$d unlocks. See you at midnight.</string>
+    <string name="blocked_home">Back to home</string>
+    <string name="more_time">I need more time</string>
+    <plurals name="offer_ads">
+        <item quantity="one">%1$d short ad = %2$d more minutes</item>
+        <item quantity="other">%1$d short ads = %2$d more minutes</item>
+    </plurals>
+    <string name="worth_it_title">Is it worth it?</string>
+    <string name="worth_it_message">You set %1$s to %2$s a day to take your time back.\n\n%3$s of %1$s. %4$s</string>
+    <string name="last_unlock">This is your last unlock today.</string>
+    <string name="unlocks_per_day">You have %1$d unlocks a day.</string>
+    <plurals name="watch_ads">
+        <item quantity="one">Watch ad</item>
+        <item quantity="other">Watch %1$d ads</item>
+    </plurals>
+    <string name="stay_focused">Stay focused</string>
+    <string name="loading_ad">Loading ad…</string>
+    <string name="ad_slow_granted">Ad took too long to load — here\'s your time anyway.</string>
+    <string name="watch_whole_ad">Watch the whole ad to get more time.</string>
+    <string name="bonus_granted">+%1$d minutes of %2$s. Make them count.</string>
+    <string-array name="block_quotes">
+        <item>Great work requires deep focus. Cheap dopamine does not.</item>
+        <item>Your future self is watching what you do right now.</item>
+        <item>You don\'t need more time. You need fewer distractions.</item>
+        <item>Discipline is choosing what you want most over what you want now.</item>
+        <item>One more scroll won\'t fix anything. Get back to it.</item>
+        <item>Small, focused hours compound.</item>
+        <item>The algorithm can wait. Your goals can\'t.</item>
+        <item>Comfort is the enemy of progress.</item>
+    </string-array>
+
+    <!-- Limit notifications -->
+    <string name="limit_left_status">%1$s: %2$s left today</string>
+    <string name="limit_summary_status">Daily limits on · %1$s %2$s</string>
+    <string name="warn_1_min">1 minute of %1$s left today. Wrap it up.</string>
+    <string name="warn_5_min">5 minutes of %1$s left today.</string>
+    <string name="warn_75">You\'ve used most of your %1$s time: %2$s left today.</string>
+
+    <!-- Strict mode (Settings) -->
+    <string name="strict_title">Strict mode</string>
+    <string name="strict_limits_switch">No extra time on daily limits</string>
+    <string name="strict_limits_hint">When a limit runs out, there\'s no \"I need more time\". The apps stay locked until midnight.</string>
+    <string name="strict_locks_switch">No stopping a lock early</string>
+    <string name="strict_locks_hint">While a lock is blocking, Stop Lock is off until it ends. A lock set to \"always on\" (same start and end time) can still be stopped.</string>
+    <string name="strict_off_rule">Turning a switch off takes effect tomorrow, so it can\'t be undone in a weak moment.</string>
+    <string name="strict_turning_off">Stays on until midnight, then turns off.</string>
+    <string name="strict_confirm_title">Turn on Strict mode?</string>
+    <string name="strict_confirm_limits">No extra time when a daily limit runs out. Turning it off later only takes effect the next day.</string>
+    <string name="strict_confirm_locks">No stopping a lock early while it\'s blocking. Turning it off later only takes effect the next day.</string>
+    <string name="turn_on">Turn on</string>
+
+    <!-- Home -->
+    <string name="stop_hint">Unlocking early means watching a short ad</string>
+    <string name="stop_strict_hint">🔒 Strict mode: unlocks at %1$s</string>
+    <string name="stop_strict_toast">Strict mode is on. This lock ends at %1$s.</string>
+    <string name="stop_confirm_title">Stop the lock early?</string>
+    <string name="stop_confirm_message">Watch a short ad to unlock now. Or close this and keep going.</string>
+    <string name="stop_watch_ad">Watch ad</string>
+    <string name="keep_focusing">Keep focusing</string>
+    <string name="stop_watch_whole_ad">Watch the whole ad to stop the lock.</string>
+    <string name="stop_ad_slow">Ad took too long to load — unlocking anyway.</string>
+    <string name="lock_stopped">Lock stopped</string>
+    <plurals name="distractions_blocked">
+        <item quantity="one">distraction blocked</item>
+        <item quantity="other">distractions blocked</item>
+    </plurals>
+    <string name="streak_none">Start a focus session to begin a streak</string>
+    <plurals name="focus_streak">
+        <item quantity="one">🔥 %1$d-day focus streak</item>
+        <item quantity="other">🔥 %1$d-day focus streak</item>
+    </plurals>
+    <plurals name="under_limit_streak">
+        <item quantity="one">⏳ %1$d day under your limits</item>
+        <item quantity="other">⏳ %1$d days under your limits</item>
+    </plurals>
+    <string name="stats_separator">" · "</string>
+
+    <!-- Weekly report -->
+    <string name="report_title">Your week</string>
+    <string name="report_range">%1$s – %2$s</string>
+    <string name="report_saved">You saved %1$s</string>
+    <string name="report_saved_sub">compared with how much you used these apps before your limits</string>
+    <string name="report_used">%1$s on limited apps</string>
+    <string name="report_used_sub">across the last 7 days</string>
+    <string name="report_days_under">%1$d of %2$d</string>
+    <string name="report_days_under_label">days under your limits</string>
+    <string name="report_blocked_label">distractions blocked</string>
+    <string name="report_streak_label">day streak under limits</string>
+    <string name="report_unlocks_label">extra-time unlocks</string>
+    <string name="report_by_day">Time on limited apps, by day</string>
+    <string name="report_no_limits">Set a daily limit to see your week here.</string>
+    <string name="report_share">Share my week</string>
+    <string name="report_share_chooser">Share your week</string>
+    <string name="report_share_text">My week with omaLOCK 🔒 %1$s Get it: %2$s</string>
+    <string name="report_share_saved">I saved %1$s of scrolling this week.</string>
+    <string name="report_share_blocked">%1$d distractions blocked this week.</string>
+    <string name="report_card_footer">omaLOCK · App Blocker &amp; Focus</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Time left on your daily limits</string>
+    <string name="widget_no_limits">No daily limits yet. Tap to add one.</string>
+    <string name="widget_lock_off">Lock is off</string>
+    <string name="widget_left">%1$s · %2$s left</string>
+    <string name="widget_used_up">%1$s · used up</string>
+    <string name="done">Done</string>
+
+    <!-- Layout texts (moved from layouts in 2.1.0) -->
+    <string name="icon_lock" translatable="false">🔒</string>
+    <string name="blocked_mode_focus">FOCUS MODE</string>
+    <string name="coach_subtitle">Your accountability partner</string>
+    <string name="coach_hint">Message your coach…</string>
+    <string name="send">Send</string>
+    <string name="coach_open">Chat with AI Coach</string>
+    <string name="coach_button">AI Coach</string>
+    <string name="share_score">Share your score</string>
+    <string name="lock_off_hint">Pick apps and a time, then tap Activate Lock</string>
+    <string name="chevron" translatable="false">›</string>
+    <string name="apps_to_lock">Apps to lock</string>
+    <string name="no_apps_selected">No apps selected</string>
+    <string name="select_socials">Select Socials</string>
+    <string name="repeat_daily">Repeat every day</string>
+    <string name="activate_lock">🔒  Activate Lock</string>
+    <string name="stop_lock">🔓  Stop Lock</string>
+    <string name="setup_title">2 quick steps to start blocking</string>
+    <string name="setup_intro">Android needs your OK before any app can block others. You only do this once.</string>
+    <string name="step_1" translatable="false">1️⃣</string>
+    <string name="setup_usage_title">Allow usage access</string>
+    <string name="step_2" translatable="false">2️⃣</string>
+    <string name="setup_overlay_title">Allow display over other apps</string>
+    <!-- Dialogs and toasts (moved from code in 2.1.0) -->
+    <string name="coach_lock_title">Confirm %1$s Mode? 🔒</string>
+    <string name="coach_lock_yes">YES, LOCK IT</string>
+    <string name="coach_limit_title">Limit %1$s to %2$s a day? ⏳</string>
+    <string name="coach_limit_message">Apps: %1$s\n\nWhen the time is used up, they lock until midnight.</string>
+    <string name="coach_limit_yes">YES, SET IT</string>
+    <string name="stop_lock_first">Stop the lock first to change apps or times.</string>
+    <string name="select_app_first">Select at least one app to lock first.</string>
+    <string name="focus_active">Focus Mode active 🔒</string>
+    <string name="focus_scheduled">Focus Mode scheduled 🔒</string>
+    <string name="on_time_title">Make sure your lock starts on time ⏰</string>
+    <string name="on_time_message">This lock has to start by itself later. Two settings make that reliable:\n\n%1$s\n\nYou can change these any time in ⚙️ Settings.</string>
+    <string name="not_now">Not now</string>
+    <string name="battery_title">Keep your locks reliable 🔋</string>
+    <string name="battery_message">Your phone may put %1$s to sleep to save battery, which can delay locks and your daily reminder.\n\nOn the next screen, tap Battery and choose Unrestricted.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="tile_title">Tip: start focus in one tap ⚡</string>
+    <string name="tile_message">Add %1$s to your Quick Settings:\n\n1. Swipe down twice from the top of the screen.\n2. Tap the ✏️ Edit (pencil) button.\n3. Drag the %1$s tile into your tiles.</string>
+    <string name="got_it">Got it</string>
+    <string name="battery_toast">Tap Battery, then choose Unrestricted</string>
+    <string name="coach_profile_reset_done">Coach profile reset</string>
+    <string name="chat_cleared">Chat cleared</string>
+    <string name="notifications_toast">Turn on notifications for %1$s</string>
+
+    <!-- Widget offer -->
+    <string name="widget_prompt_title">Keep your focus in sight 👀</string>
+    <string name="widget_prompt_message">Add the omaLOCK widget to your home screen to see time left on your limits and your lock at a glance.</string>
+    <string name="widget_prompt_manual">Add the omaLOCK widget to see time left at a glance: long-press your home screen, tap Widgets, then pick omaLOCK.</string>
+    <string name="widget_prompt_add">Add widget</string>
+    <string name="notif_locked_until">🔒 Locked until %1$s</string>
 </resources>

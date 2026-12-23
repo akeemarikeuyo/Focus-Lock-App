@@ -11,12 +11,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.analytics.logEvent
 
@@ -30,9 +24,7 @@ import com.google.firebase.analytics.logEvent
 class BlockedActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
-
-    /** Bumped whenever an ad flow starts or ends, so late ad callbacks are ignored. */
-    private var adFlowId = 0
+    private lateinit var ads: RewardedAds
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,8 +43,10 @@ class BlockedActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
+        ads = RewardedAds(this, AdUnits.REWARDED_LIMIT_UNLOCK)
 
-        findViewById<TextView>(R.id.tvBlockedQuote).text = "“${BLOCK_QUOTES.random()}”"
+        val quotes = resources.getStringArray(R.array.block_quotes)
+        findViewById<TextView>(R.id.tvBlockedQuote).text = "“${quotes.random()}”"
         findViewById<View>(R.id.btnBlockedHome).setOnClickListener { goHome() }
 
         // --- DISABLE BACK BUTTON (MODERN WAY) ---
@@ -74,7 +68,7 @@ class BlockedActivity : AppCompatActivity() {
 
     private fun render() {
         handler.removeCallbacksAndMessages(null)
-        adFlowId++
+        ads.cancel()
         val limitId = intent.getStringExtra(EXTRA_LIMIT_ID)
         val limit = limitId?.let { LimitStore.limit(this, it) }
         if (limit != null) renderLimit(limit) else renderLock()
@@ -83,10 +77,10 @@ class BlockedActivity : AppCompatActivity() {
     private fun renderLock() {
         findViewById<TextView>(R.id.tvBlockedRemaining).text = formatDuration(remainingLockMinutes())
         // Which lock is this? A coach lock carries its own name ("Study", "Sleep"...).
-        val modeName = if (FocusState.isAiLockActive(this)) FocusState.aiLockReason(this) else "Focus"
-        findViewById<TextView>(R.id.tvBlockedMode).text = "${modeName.uppercase()} MODE"
-        findViewById<TextView>(R.id.tvBlockedTitle).text = "This app is locked right now"
-        findViewById<TextView>(R.id.tvBlockedUntil).text = "until it unlocks"
+        val modeName = if (FocusState.isAiLockActive(this)) FocusState.aiLockReason(this) else getString(R.string.blocked_mode_default)
+        findViewById<TextView>(R.id.tvBlockedMode).text = getString(R.string.blocked_mode_lock, modeName.uppercase())
+        findViewById<TextView>(R.id.tvBlockedTitle).setText(R.string.blocked_title_lock)
+        findViewById<TextView>(R.id.tvBlockedUntil).setText(R.string.blocked_until_lock)
         findViewById<View>(R.id.btnBlockedMoreTime).visibility = View.GONE
         findViewById<View>(R.id.tvBlockedNote).visibility = View.GONE
         // Leave enough time to read the quote, then go home automatically.
@@ -96,119 +90,82 @@ class BlockedActivity : AppCompatActivity() {
     private fun renderLimit(limit: AppLimits.Limit) {
         val now = System.currentTimeMillis()
         val total = limit.minutes + LimitStore.bonusMinutes(this, limit.id)
-        findViewById<TextView>(R.id.tvBlockedMode).text = "DAILY LIMIT"
+        findViewById<TextView>(R.id.tvBlockedMode).setText(R.string.blocked_mode_limit)
         findViewById<TextView>(R.id.tvBlockedTitle).text =
-            "You've used your ${LimitStore.formatMinutes(total)} of ${limit.name} today"
+            getString(R.string.blocked_title_limit, LimitStore.formatMinutes(this, total), limit.name)
         val untilReset = ((LimitStore.nextResetMillis(now) - now + 59_999) / 60_000).toInt()
         findViewById<TextView>(R.id.tvBlockedRemaining).text = formatDuration(untilReset)
-        findViewById<TextView>(R.id.tvBlockedUntil).text = "until midnight, when it resets"
+        findViewById<TextView>(R.id.tvBlockedUntil).setText(R.string.blocked_until_limit)
 
         val more = findViewById<Button>(R.id.btnBlockedMoreTime)
         val note = findViewById<TextView>(R.id.tvBlockedNote)
         note.visibility = View.VISIBLE
+        val strict = LimitStore.isStrict(this)
         val offer = LimitStore.unlockOffer(this)
         when {
-            LimitStore.isStrict(this) -> {
+            strict -> {
                 more.visibility = View.GONE
-                note.text = "Strict mode is on: no unlocks. See you at midnight."
+                note.setText(R.string.blocked_strict)
             }
             offer == null -> {
                 more.visibility = View.GONE
-                note.text = "You've used today's ${AppLimits.MAX_UNLOCKS_PER_DAY} unlocks. See you at midnight."
+                note.text = getString(R.string.blocked_no_unlocks, AppLimits.MAX_UNLOCKS_PER_DAY)
             }
             else -> {
                 more.visibility = View.VISIBLE
                 more.isEnabled = true
-                more.text = "I need more time"
+                more.setText(R.string.more_time)
                 note.text = offerText(offer)
                 more.setOnClickListener { confirmMoreTime(limit, offer) }
             }
         }
         // With an offer on screen the user is deciding: don't snatch the screen away.
-        if (offer == null || LimitStore.isStrict(this)) handler.postDelayed({ goHome() }, 6000)
+        if (offer == null || strict) handler.postDelayed({ goHome() }, 6000)
     }
 
-    private fun offerText(offer: AppLimits.UnlockOffer): String {
-        val ads = if (offer.adsRequired == 1) "1 short ad" else "${offer.adsRequired} short ads"
-        return "$ads = ${offer.bonusMinutes} more minutes"
-    }
+    private fun offerText(offer: AppLimits.UnlockOffer) =
+        resources.getQuantityString(R.plurals.offer_ads, offer.adsRequired, offer.adsRequired, offer.bonusMinutes)
 
     /** Friction first: a moment to reconsider before the escape hatch. */
     private fun confirmMoreTime(limit: AppLimits.Limit, offer: AppLimits.UnlockOffer) {
         val left = AppLimits.MAX_UNLOCKS_PER_DAY - LimitStore.unlocksToday(this)
+        val last = if (left <= 1) getString(R.string.last_unlock) else getString(R.string.unlocks_per_day, AppLimits.MAX_UNLOCKS_PER_DAY)
         AlertDialog.Builder(this)
-            .setTitle("Is it worth it?")
-            .setMessage(
-                "You set ${limit.name} to ${LimitStore.formatMinutes(limit.minutes)} a day to take your time back.\n\n" +
-                    "Watch ${offerText(offer)} of ${limit.name}. " +
-                    (if (left <= 1) "This is your last unlock today." else "You have $left unlocks a day.")
-            )
-            .setPositiveButton(if (offer.adsRequired == 1) "Watch ad" else "Watch ${offer.adsRequired} ads") { _, _ ->
+            .setTitle(R.string.worth_it_title)
+            .setMessage(getString(R.string.worth_it_message, limit.name, LimitStore.formatMinutes(this, limit.minutes), offerText(offer), last))
+            .setPositiveButton(resources.getQuantityString(R.plurals.watch_ads, offer.adsRequired, offer.adsRequired)) { _, _ ->
                 startAdFlow(limit, offer)
             }
-            .setNegativeButton("Stay focused") { _, _ -> goHome() }
+            .setNegativeButton(R.string.stay_focused) { _, _ -> goHome() }
             .show()
     }
 
     private fun startAdFlow(limit: AppLimits.Limit, offer: AppLimits.UnlockOffer) {
-        val flow = ++adFlowId
-        findViewById<Button>(R.id.btnBlockedMoreTime).apply { isEnabled = false; text = "Loading ad…" }
-        showAds(flow, offer.adsRequired) { grant(limit, offer) }
-    }
+        findViewById<Button>(R.id.btnBlockedMoreTime).apply { isEnabled = false; setText(R.string.loading_ad) }
+        ads.show(offer.adsRequired, object : RewardedAds.Listener {
+            // Watched, or no ad available: either way the time is given (the daily cap still applies).
+            override fun onDone(watched: Boolean) = grant(limit, offer, watched)
 
-    /** Shows [left] rewarded ads one after another, then [onDone]. No ad available: [onDone]. */
-    private fun showAds(flow: Int, left: Int, onDone: () -> Unit) {
-        if (flow != adFlowId || isFinishing) return
-        if (left <= 0) return onDone()
-        // No consent, or no ad unit configured: never trap the user (the daily cap still applies).
-        if (AdUnits.REWARDED_LIMIT_UNLOCK.isEmpty() || !AdsConsent.canRequestAds(this)) return onDone()
-        AdsConsent.initializeMobileAds(this)
-
-        val timeout = Runnable {
-            if (flow == adFlowId) {
-                adFlowId++
-                Toast.makeText(this, "Ad took too long to load — here's your time anyway.", Toast.LENGTH_SHORT).show()
-                onDone()
-            }
-        }
-        handler.postDelayed(timeout, AD_WAIT_TIMEOUT_MS)
-
-        RewardedAd.load(this, AdUnits.REWARDED_LIMIT_UNLOCK, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
-            override fun onAdFailedToLoad(error: LoadAdError) {
-                handler.removeCallbacks(timeout)
-                if (flow == adFlowId) onDone()
+            override fun onSkipped() {
+                Toast.makeText(this@BlockedActivity, R.string.watch_whole_ad, Toast.LENGTH_SHORT).show()
+                render() // offer again
             }
 
-            override fun onAdLoaded(ad: RewardedAd) {
-                handler.removeCallbacks(timeout)
-                if (flow != adFlowId || isFinishing) return
-                var earned = false
-                ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-                    override fun onAdDismissedFullScreenContent() {
-                        if (earned) {
-                            showAds(flow, left - 1, onDone)
-                        } else if (flow == adFlowId) {
-                            Toast.makeText(this@BlockedActivity, "Watch the whole ad to get more time.", Toast.LENGTH_SHORT).show()
-                            render() // offer again
-                        }
-                    }
-
-                    override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                        if (flow == adFlowId) onDone()
-                    }
-                }
-                ad.show(this@BlockedActivity) { earned = true }
+            override fun onSlow() {
+                Toast.makeText(this@BlockedActivity, R.string.ad_slow_granted, Toast.LENGTH_SHORT).show()
             }
         })
     }
 
-    private fun grant(limit: AppLimits.Limit, offer: AppLimits.UnlockOffer) {
+    private fun grant(limit: AppLimits.Limit, offer: AppLimits.UnlockOffer, watched: Boolean) {
         if (isFinishing) return
-        adFlowId++
         LimitStore.grantUnlock(this, limit.id, offer.bonusMinutes)
         // No app or group names in analytics (privacy policy).
-        FirebaseAnalytics.getInstance(this).logEvent("limit_unlock") { param("ads", offer.adsRequired.toLong()) }
-        Toast.makeText(this, "+${offer.bonusMinutes} minutes of ${limit.name}. Make them count.", Toast.LENGTH_LONG).show()
+        FirebaseAnalytics.getInstance(this).logEvent("limit_unlock") {
+            param("ads", offer.adsRequired.toLong())
+            param("watched", if (watched) 1L else 0L)
+        }
+        Toast.makeText(this, getString(R.string.bonus_granted, offer.bonusMinutes, limit.name), Toast.LENGTH_LONG).show()
         val pkg = intent.getStringExtra(EXTRA_PACKAGE)
         val launch = pkg?.let { packageManager.getLaunchIntentForPackage(it) }
         if (launch == null) {
@@ -221,25 +178,13 @@ class BlockedActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        adFlowId++
+        ads.cancel()
         handler.removeCallbacksAndMessages(null)
     }
 
     companion object {
         const val EXTRA_LIMIT_ID = "limit_id"
         const val EXTRA_PACKAGE = "package"
-        private const val AD_WAIT_TIMEOUT_MS = 8000L
-
-        private val BLOCK_QUOTES = listOf(
-            "Great work requires deep focus. Cheap dopamine does not.",
-            "Your future self is watching what you do right now.",
-            "You don't need more time. You need fewer distractions.",
-            "Discipline is choosing what you want most over what you want now.",
-            "One more scroll won't fix anything. Get back to it.",
-            "Small, focused hours compound.",
-            "The algorithm can wait. Your goals can't.",
-            "Comfort is the enemy of progress.",
-        )
     }
 
     private fun formatDuration(minutes: Int): String = when {

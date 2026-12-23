@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rendered off screen to a 1080 x 1350 image for "Share my week". Fixed brand colours, so the
+     image looks the same in light and dark mode. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="1080px"
+    android:layout_height="1350px"
+    android:background="@color/brand_ink"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:padding="96px">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/app_name"
+        android:textColor="@color/brand_teal"
+        android:textSize="64px"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvCardRange"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12px"
+        android:textColor="@color/brand_mint"
+        android:textSize="40px" />
+
+    <TextView
+        android:id="@+id/tvCardHero"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="120px"
+        android:textColor="@color/white"
+        android:textSize="104px"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvCardHeroSub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16px"
+        android:textColor="@color/brand_mint"
+        android:textSize="44px" />
+
+    <TextView
+        android:id="@+id/tvCardStats"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="96px"
+        android:lineSpacingExtra="20px"
+        android:textColor="@color/white"
+        android:textSize="48px" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="140px"
+        android:text="@string/report_card_footer"
+        android:textColor="@color/brand_teal"
+        android:textSize="40px" />
+</LinearLayout>

@@ -69,6 +69,9 @@ dependencies {
     implementation(libs.play.services.ads)
     implementation(libs.ump)
 
+    // Google Play in-app review card (ReviewPrompt)
+    implementation(libs.play.review)
+
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)

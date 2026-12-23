@@ -20,7 +20,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Back"
+            android:contentDescription="@string/back"
             android:src="@drawable/ic_back"
             app:tint="@color/text_primary" />
 
@@ -104,7 +104,7 @@
             android:layout_height="44dp"
             android:layout_marginBottom="8dp"
             android:background="@drawable/bg_search"
-            android:hint="🔍  Search apps"
+            android:hint="@string/search_apps"
             android:importantForAutofill="no"
             android:inputType="text"
             android:maxLines="1"

@@ -276,9 +276,9 @@ class ChatActivity : AppCompatActivity() {
             """.trimIndent()
 
             AlertDialog.Builder(this)
-                .setTitle("Confirm $modeName Mode? 🔒")
+                .setTitle(getString(R.string.coach_lock_title, modeName))
                 .setMessage(confirmMessage)
-                .setPositiveButton("YES, LOCK IT") { _, _ ->
+                .setPositiveButton(R.string.coach_lock_yes) { _, _ ->
                     val lock = PendingCoachLock(startMillis, endMillis, modeName, startsLater)
                     if (SetupPermissions.isReady(this)) {
                         startCoachLock(lock)
@@ -290,7 +290,7 @@ class ChatActivity : AppCompatActivity() {
                         setupLauncher.launch(Intent(this, SetupActivity::class.java))
                     }
                 }
-                .setNegativeButton("Cancel") { _, _ ->
+                .setNegativeButton(android.R.string.cancel) { _, _ ->
                     appendChat(coach, "Okay, I cancelled the block.")
                 }
                 .show()
@@ -316,14 +316,14 @@ class ChatActivity : AppCompatActivity() {
             val appList = if (names.size <= 6) names.joinToString(", ") else names.take(5).joinToString(", ") + " and ${names.size - 5} more"
             val note = when {
                 existing != null && minutes > existing.minutes ->
-                    "\n\nYou already have ${existing.name} at ${LimitStore.formatMinutes(existing.minutes)}. More time starts tomorrow."
+                    "\n\nYou already have ${existing.name} at ${LimitStore.formatMinutes(this@ChatActivity, existing.minutes)}. More time starts tomorrow."
                 existing != null -> "\n\nThis replaces your current ${existing.name} limit."
                 else -> ""
             }
             AlertDialog.Builder(this@ChatActivity)
-                .setTitle("Limit $name to ${LimitStore.formatMinutes(minutes)} a day? ⏳")
-                .setMessage("Apps: $appList\n\nWhen the time is used up, they lock until midnight.$note")
-                .setPositiveButton("YES, SET IT") { _, _ ->
+                .setTitle(getString(R.string.coach_limit_title, name, LimitStore.formatMinutes(this@ChatActivity, minutes)))
+                .setMessage(getString(R.string.coach_limit_message, appList) + note)
+                .setPositiveButton(R.string.coach_limit_yes) { _, _ ->
                     val packages = matched.map { it.packageName }.toSet()
                     if (existing != null) {
                         LimitStore.update(this@ChatActivity, existing.id, name, packages, minutes)
@@ -331,13 +331,13 @@ class ChatActivity : AppCompatActivity() {
                         LimitStore.create(this@ChatActivity, name, packages, minutes)
                         com.google.firebase.analytics.FirebaseAnalytics.getInstance(this@ChatActivity).logEvent("limit_created", null)
                     }
-                    appendChat(coach, "⏳ Done. $name: ${LimitStore.formatMinutes(minutes)} a day. I'll warn you before it runs out.")
+                    appendChat(coach, "⏳ Done. $name: ${LimitStore.formatMinutes(this@ChatActivity, minutes)} a day. I'll warn you before it runs out.")
                     if (!SetupPermissions.isReady(this@ChatActivity)) {
                         appendChat(coach, "One moment: ${getString(R.string.app_name)} needs 2 quick permissions before limits can work.")
-                        startActivity(Intent(this@ChatActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, "Done"))
+                        startActivity(Intent(this@ChatActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, getString(R.string.done)))
                     }
                 }
-                .setNegativeButton("Cancel") { _, _ -> appendChat(coach, "Okay, no limit set.") }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> appendChat(coach, "Okay, no limit set.") }
                 .show()
         }
     }

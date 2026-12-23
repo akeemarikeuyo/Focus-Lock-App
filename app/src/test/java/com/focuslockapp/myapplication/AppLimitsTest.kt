@@ -121,10 +121,17 @@ class AppLimitsTest {
         assertEquals(10 * min, AppLimits.remainingMs(socials, 40 * min, 10))
     }
 
-    @Test fun delete_refusedWhileUsedUp() {
-        assertTrue(AppLimits.canDelete(1))
-        assertFalse(AppLimits.canDelete(0))
-        assertFalse(AppLimits.canDelete(-5 * min))
+    @Test fun delete_limitFromAnEarlierDayKeepsApplyingUntilMidnight() {
+        val deleted = AppLimits.delete(socials, "2026-12-20", "2026-12-23", "2026-12-24")!!
+        assertTrue(deleted.isActiveOn("2026-12-23"))
+        assertFalse(deleted.isActiveOn("2026-12-24"))
+        assertTrue(AppLimits.undelete(deleted).isActiveOn("2026-12-24"))
+        // Unknown creation day (limits saved before 2.1.0 builds): treated as an earlier day.
+        assertEquals("2026-12-24", AppLimits.delete(socials, null, "2026-12-23", "2026-12-24")!!.deleteFromDay)
+    }
+
+    @Test fun delete_limitCreatedTodayGoesAtOnce() {
+        assertNull(AppLimits.delete(socials, "2026-12-23", "2026-12-23", "2026-12-24"))
     }
 
     // ------------------------------------------------------------------ anti-cheat edits
@@ -234,6 +241,7 @@ class AppLimitsTest {
 
     @Test fun json_roundTrip() {
         val withPending = AppLimits.edit(socials, "Socials", setOf(tiktok), 90, "2026-12-23", "2026-12-24")
+            .copy(deleteFromDay = "2026-12-25")
         val games = AppLimits.Limit("g", "Games \"fun\"", setOf("com.supercell.clashroyale"), 30, createdAt = 1_766_520_000_000L)
         val back = AppLimits.fromJson(AppLimits.toJson(listOf(withPending, games)))
         assertEquals(listOf(withPending, games), back)

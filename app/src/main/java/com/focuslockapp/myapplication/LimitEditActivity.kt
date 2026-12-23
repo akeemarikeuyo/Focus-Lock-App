@@ -68,10 +68,7 @@ class LimitEditActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.tvEditTitle).text = getString(R.string.limits_edit)
             etName.setText(saved.name)
             selected += target?.packages ?: current!!.packages
-            findViewById<View>(R.id.btnDeleteLimit).apply {
-                visibility = View.VISIBLE
-                setOnClickListener { confirmDelete() }
-            }
+            bindDeleteButton()
             findViewById<View>(R.id.chipPresets).visibility = View.GONE
         } else {
             setUpPresets()
@@ -109,7 +106,11 @@ class LimitEditActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ presets (new limits)
 
-    private enum class Preset(val label: String) { SOCIALS("Socials"), GAMES("Games"), CUSTOM("Custom") }
+    private enum class Preset(val labelRes: Int) {
+        SOCIALS(R.string.preset_socials), GAMES(R.string.preset_games), CUSTOM(R.string.preset_custom)
+    }
+
+    private fun label(p: Preset) = getString(p.labelRes)
 
     private var pendingPreset: Preset? = null
 
@@ -117,14 +118,14 @@ class LimitEditActivity : AppCompatActivity() {
         val group = findViewById<ChipGroup>(R.id.chipPresets)
         for (preset in Preset.values()) {
             group.addView(Chip(this).apply {
-                text = preset.label
+                text = label(preset)
                 isCheckable = true
                 setOnClickListener { applyPreset(preset) }
             })
         }
         // Most people come here for their socials.
         (group.getChildAt(0) as Chip).isChecked = true
-        etName.setText(Preset.SOCIALS.label)
+        etName.setText(label(Preset.SOCIALS))
         pendingPreset = Preset.SOCIALS
     }
 
@@ -135,15 +136,15 @@ class LimitEditActivity : AppCompatActivity() {
         }
         pendingPreset = null
         val name = etName.text.toString().trim()
-        if (name.isEmpty() || Preset.values().any { it.label == name }) {
-            etName.setText(if (preset == Preset.CUSTOM) "" else preset.label)
+        if (name.isEmpty() || Preset.values().any { label(it) == name }) {
+            etName.setText(if (preset == Preset.CUSTOM) "" else label(preset))
         }
         selected.clear()
         when (preset) {
             Preset.SOCIALS -> selected += apps.filter { AppCatalog.isSocialPreset(it) }.map { it.packageName }
             Preset.GAMES -> {
                 selected += apps.filter { it.isGame }.map { it.packageName }
-                if (selected.isEmpty()) Toast.makeText(this, "No games found. Pick apps below.", Toast.LENGTH_SHORT).show()
+                if (selected.isEmpty()) Toast.makeText(this, R.string.no_games_found, Toast.LENGTH_SHORT).show()
             }
             Preset.CUSTOM -> Unit
         }
@@ -155,18 +156,18 @@ class LimitEditActivity : AppCompatActivity() {
     private fun minutes() = slider.value.toInt()
 
     private fun updateMinutesLabel() {
-        tvMinutes.text = "Daily limit: ${LimitStore.formatMinutes(minutes())}"
+        tvMinutes.text = getString(R.string.edit_minutes, LimitStore.formatMinutes(this, minutes()))
         updateRulesHint()
     }
 
     private fun updateRulesHint() {
         val cur = current
         tvRules.text = when {
-            cur == null -> "Today it counts from now; from tomorrow the whole day counts. Raising it later only takes effect the next day."
+            cur == null -> getString(R.string.edit_hint_new)
+            limitId?.let { LimitStore.isDeleting(this, it) } == true -> getString(R.string.edit_hint_deleting)
             minutes() > cur.minutes || !selected.containsAll(cur.packages) ->
-                "More time or fewer apps starts tomorrow. Today stays at ${LimitStore.formatMinutes(cur.minutes)}" +
-                    (if (!selected.containsAll(cur.packages)) " with the same apps." else ".")
-            else -> "Lowering a limit or adding apps works right away."
+                getString(R.string.edit_hint_looser, LimitStore.formatMinutes(this, cur.minutes))
+            else -> getString(R.string.edit_hint_stricter)
         }
     }
 
@@ -178,11 +179,8 @@ class LimitEditActivity : AppCompatActivity() {
     private fun submit() {
         val visible = if (query.isBlank()) apps else apps.filter { it.name.contains(query, ignoreCase = true) }
         adapter.submitList(visible.map { Row(it, it.packageName in selected) })
-        findViewById<TextView>(R.id.tvEditAppsCount).text = when (selected.size) {
-            0 -> "Apps: none selected"
-            1 -> "Apps: 1 selected"
-            else -> "Apps: ${selected.size} selected"
-        }
+        findViewById<TextView>(R.id.tvEditAppsCount).text =
+            resources.getQuantityString(R.plurals.edit_apps_count, selected.size, selected.size)
         updateRulesHint()
     }
 
@@ -190,48 +188,67 @@ class LimitEditActivity : AppCompatActivity() {
 
     private fun save() {
         if (selected.isEmpty()) {
-            Toast.makeText(this, "Pick at least one app.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.pick_one_app, Toast.LENGTH_SHORT).show()
             return
         }
-        val name = etName.text.toString().trim().ifEmpty { "My limit" }
+        val name = etName.text.toString().trim().ifEmpty { getString(R.string.limit_default_name) }
         val id = limitId
         if (id == null) {
             LimitStore.create(this, name, selected.toSet(), minutes())
             // No app or group names in analytics (privacy policy).
             FirebaseAnalytics.getInstance(this).logEvent("limit_created", null)
-            Toast.makeText(this, "$name: ${LimitStore.formatMinutes(minutes())} a day ✅", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.limit_created, name, LimitStore.formatMinutes(this, minutes())), Toast.LENGTH_SHORT).show()
         } else {
             val result = LimitStore.update(this, id, name, selected.toSet(), minutes())
-            val msg = if (result?.pending != null) "Saved. The looser part starts tomorrow." else "Saved ✅"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (result?.pending != null) R.string.limit_saved_looser else R.string.limit_saved, Toast.LENGTH_SHORT).show()
         }
         // Limits can't count or block without the 2 setup permissions.
         if (!SetupPermissions.isReady(this)) {
-            startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, "Done"))
+            startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, getString(R.string.done)))
         }
         finish()
     }
 
+    /** Delete, or "Keep this limit" while a delete is waiting for midnight. */
+    private fun bindDeleteButton() {
+        val id = limitId ?: return
+        val button = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnDeleteLimit)
+        button.visibility = View.VISIBLE
+        if (LimitStore.isDeleting(this, id)) {
+            button.setText(R.string.limits_keep)
+            button.setTextColor(getColor(R.color.brand_primary))
+            button.setOnClickListener {
+                LimitStore.undelete(this, id)
+                Toast.makeText(this, R.string.limit_kept, Toast.LENGTH_SHORT).show()
+                bindDeleteButton()
+                updateRulesHint()
+            }
+        } else {
+            button.setText(R.string.limits_delete)
+            button.setTextColor(getColor(R.color.brand_danger))
+            button.setOnClickListener { confirmDelete() }
+        }
+    }
+
+    /** A limit made today goes at once; any other keeps applying until midnight (anti-cheat). */
     private fun confirmDelete() {
         val id = limitId ?: return
+        val saved = LimitStore.savedLimit(this, id) ?: return
+        val name = saved.name
+        val createdToday = saved.createdAt > 0 &&
+            AppLimits.today(saved.createdAt, java.util.TimeZone.getDefault()) == LimitStore.today()
         AlertDialog.Builder(this)
-            .setTitle("Delete this limit?")
-            .setMessage("${etName.text.toString().trim()} will have no daily limit.")
-            .setPositiveButton("Delete") { _, _ ->
-                lifecycleScope.launch {
-                    val deleted = withContext(Dispatchers.IO) { LimitStore.delete(this@LimitEditActivity, id) }
-                    if (deleted) {
-                        finish()
-                    } else {
-                        AlertDialog.Builder(this@LimitEditActivity)
-                            .setTitle("Used up for today")
-                            .setMessage("This limit has run out, so it can't be deleted until midnight. That's the point. 💪")
-                            .setPositiveButton("OK", null)
-                            .show()
-                    }
+            .setTitle(R.string.delete_limit_title)
+            .setMessage(getString(if (createdToday) R.string.delete_limit_now else R.string.delete_limit_tomorrow, name))
+            .setPositiveButton(R.string.limits_delete) { _, _ ->
+                if (LimitStore.delete(this, id)) {
+                    finish()
+                } else {
+                    Toast.makeText(this, getString(R.string.limit_deleted_tomorrow, name), Toast.LENGTH_LONG).show()
+                    finish()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -256,7 +273,7 @@ class LimitEditActivity : AppCompatActivity() {
             holder.icon.setImageDrawable(row.app.icon)
             holder.name.text = row.app.name
             holder.tag.visibility = if (row.app.isSocial || row.app.isGame) View.VISIBLE else View.GONE
-            holder.tag.text = if (row.app.isSocial) "Social" else "Game"
+            holder.tag.setText(if (row.app.isSocial) R.string.tag_social else R.string.tag_game)
             holder.selected.isChecked = row.selected
             holder.itemView.setOnClickListener {
                 val pos = holder.bindingAdapterPosition

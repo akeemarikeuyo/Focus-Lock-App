@@ -34,7 +34,7 @@
         android:background="@drawable/bg_tag"
         android:paddingHorizontal="8dp"
         android:paddingVertical="2dp"
-        android:text="Social"
+        android:text="@string/tag_social"
         android:textColor="@color/tag_text"
         android:textSize="11sp"
         android:textStyle="bold"

@@ -267,25 +267,61 @@ class BlockerService : Service() {
     private fun refreshStatusNotification(now: Long, lockActive: Boolean) {
         if (now - lastStatusCheck < 5_000) return
         lastStatusCheck = now
+        if (LimitsWidget.hasWidgets(this)) {
+            LimitsWidget.push(this, FocusState.statusText(this), limits.widgetLines(now, currentForegroundApp))
+        }
         val status = currentStatusText(now, lockActive)
         if (status == lastStatusText) return
         lastStatusText = status
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(status))
     }
 
-    private fun buildNotification(status: String) = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setContentTitle(getString(R.string.app_name))
-        .setContentText(status)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .setContentIntent(
-            PendingIntent.getActivity(
-                this, 0, Intent(this, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    /**
+     * Shown in full on the lock screen too (status only, nothing private). While a lock is
+     * blocking it counts down to the unlock and, on Android 16+, asks to be a Live Update
+     * (status bar chip / Samsung Now Bar) so the lock stays in sight.
+     */
+    private fun buildNotification(status: String): android.app.Notification {
+        val lockEnd = FocusState.blockingEndMillis(this)
+        // The status is the title: Samsung's lock screen shows only the title (and the countdown).
+        // The app name is already in the notification header.
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(status)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Its own group: Android 16 otherwise bundles it into an "omaLOCK" summary, which
+            // hides the text on the lock screen and keeps it out of Live Updates / the Now Bar.
+            .setGroup("omalock_status")
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 0, Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
             )
-        )
-        .build()
+        if (lockEnd != null) {
+            builder.setWhen(lockEnd).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+            if (Build.VERSION.SDK_INT >= 36) {
+                builder.addExtras(android.os.Bundle().apply {
+                    putBoolean("android.requestPromotedOngoing", true) // Notification.EXTRA_REQUEST_PROMOTED_ONGOING
+                })
+            }
+        }
+        // With "Hide content" on (Samsung default for many people) the lock screen shows only
+        // this public version, so give it the same status line and countdown.
+        val publicTitle = if (lockEnd != null) {
+            getString(R.string.notif_locked_until, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(lockEnd)))
+        } else status
+        val publicVersion = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(publicTitle)
+            .setSmallIcon(R.drawable.ic_notification)
+        if (lockEnd != null) {
+            publicVersion.setWhen(lockEnd).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+        }
+        builder.setPublicVersion(publicVersion.build())
+        return builder.build()
+    }
 
     override fun onDestroy() {
         super.onDestroy()

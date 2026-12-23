@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     xmlns:ads="http://schemas.android.com/apk/res-auto"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -24,7 +25,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Back"
+            android:contentDescription="@string/back"
             android:src="@drawable/ic_back"
             app:tint="@color/text_primary" />
 
@@ -46,7 +47,7 @@
                 android:id="@+id/tvCoachSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Your accountability partner"
+                android:text="@string/coach_subtitle"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -92,7 +93,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:paddingTop="2dp"
-        android:text="20 coach messages left today"
+        tools:text="20 coach messages left today"
         android:textColor="@color/text_secondary"
         android:textSize="11sp" />
 
@@ -112,7 +113,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="@drawable/bg_input"
-            android:hint="Message your coach…"
+            android:hint="@string/coach_hint"
             android:importantForAutofill="no"
             android:inputType="textCapSentences|textMultiLine"
             android:maxLines="4"
@@ -129,7 +130,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
-            android:contentDescription="Send"
+            android:contentDescription="@string/send"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:padding="0dp"

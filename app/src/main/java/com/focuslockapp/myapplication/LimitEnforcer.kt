@@ -85,11 +85,14 @@ class LimitEnforcer(private val context: Context) {
         if (mine.isNotEmpty()) {
             val tightest = mine.minBy { LimitStore.remainingMs(context, it, live) }
             val left = ((LimitStore.remainingMs(context, tightest, live) + 59_999) / 60_000).toInt().coerceAtLeast(0)
-            return "${tightest.name}: ${LimitStore.formatMinutes(left)} left today"
+            return context.getString(R.string.limit_left_status, tightest.name, LimitStore.formatMinutes(context, left))
         }
         val busiest = limits.maxBy { live.usedMs(it).toDouble() / it.allowedMs }
-        return "Daily limits on · ${busiest.name} ${LimitStore.meterText(context, busiest, live)}"
+        return context.getString(R.string.limit_summary_status, busiest.name, LimitStore.meterText(context, busiest, live))
     }
+
+    /** Widget lines from the cached usage (no extra event reads). */
+    fun widgetLines(now: Long, app: String?): List<String> = LimitsWidget.lines(context, liveUsage(now, app))
 
     private fun maybeWarn(limit: AppLimits.Limit, remainingMs: Long) {
         val budget = limit.allowedMs + LimitStore.bonusMinutes(context, limit.id) * 60_000L
@@ -98,9 +101,9 @@ class LimitEnforcer(private val context: Context) {
         LimitStore.setWarnedLevel(context, limit.id, level)
         val left = ((remainingMs + 59_999) / 60_000).toInt()
         val text = when (level) {
-            AppLimits.WARN_1_MIN -> "1 minute of ${limit.name} left today. Wrap it up."
-            AppLimits.WARN_5_MIN -> "5 minutes of ${limit.name} left today."
-            else -> "You've used most of your ${limit.name} time: ${LimitStore.formatMinutes(left)} left today."
+            AppLimits.WARN_1_MIN -> context.getString(R.string.warn_1_min, limit.name)
+            AppLimits.WARN_5_MIN -> context.getString(R.string.warn_5_min, limit.name)
+            else -> context.getString(R.string.warn_75, limit.name, LimitStore.formatMinutes(context, left))
         }
         notify(limit, text)
     }

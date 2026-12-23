@@ -27,7 +27,8 @@ import java.util.TimeZone
  * From the next day on, the whole day counts.
  *
  * Anti-cheat: anything that makes a limit stricter applies now; anything that loosens it (more
- * minutes, fewer apps, Strict mode off) applies from tomorrow.
+ * minutes, fewer apps, deleting it, Strict mode off) applies from tomorrow. A limit created
+ * today can be deleted at once (that only undoes today's own choice).
  */
 object AppLimits {
 
@@ -48,7 +49,11 @@ object AppLimits {
         val pending: Pending? = null,
         /** When the limit was created (0 = unknown: count the whole day). */
         val createdAt: Long = 0L,
+        /** Deleted by the user: the limit still applies until this day starts. */
+        val deleteFromDay: String? = null,
     ) {
+        fun isActiveOn(day: String) = deleteFromDay == null || day < deleteFromDay
+
         /** The limit as it applies on [day]: a pending change is folded in once its day comes. */
         fun on(day: String): Limit =
             if (pending != null && day >= pending.fromDay) copy(minutes = pending.minutes, packages = pending.packages, pending = null)
@@ -81,8 +86,16 @@ object AppLimits {
     /** Usage counts from midnight, or from creation on the day the limit was created. */
     fun countFrom(limit: Limit, dayStart: Long): Long = maxOf(dayStart, limit.createdAt)
 
-    /** An exhausted limit can't be deleted until it resets at midnight. */
-    fun canDelete(remainingMs: Long) = remainingMs > 0
+    /**
+     * Deleting: a limit created today ([createdDay] == [today]) goes at once; any other limit
+     * keeps applying until midnight (returned with [Limit.deleteFromDay] set to [tomorrow]).
+     * Null means "remove it now".
+     */
+    fun delete(limit: Limit, createdDay: String?, today: String, tomorrow: String): Limit? =
+        if (createdDay == today) null else limit.copy(deleteFromDay = tomorrow)
+
+    /** "Keep this limit": undoes a delete that hasn't happened yet. */
+    fun undelete(limit: Limit) = limit.copy(deleteFromDay = null)
 
     /** Strict mode turns on at once; turning it off only takes effect from [offFromDay]. */
     fun isStrict(strictOn: Boolean, offFromDay: String?, today: String): Boolean =
@@ -162,6 +175,9 @@ object AppLimits {
     ) {
         constructor(events: List<Event>, dayStart: Long, at: Long) : this(events, dayStart, at, null, at, HashMap())
 
+        /** Time of the oldest event read (how far back Android still had data). */
+        val firstEventAt: Long? get() = events.firstOrNull()?.time
+
         fun byPackage(from: Long): Map<String, Long> = cache.getOrPut(from) { foregroundByPackage(events, from, at) }
 
         fun usedMs(limit: Limit): Long {
@@ -172,6 +188,19 @@ object AppLimits {
         }
 
         fun live(app: String?, now: Long) = Usage(events, dayStart, at, app, now, cache)
+
+        /**
+         * Time in any of [limits]' apps, each app counted once even if two limits share it
+         * (from the earliest start any of those limits counts from). For reports.
+         */
+        fun unionUsedMs(limits: List<Limit>): Long {
+            val from = HashMap<String, Long>()
+            for (l in limits) {
+                val f = countFrom(l, dayStart)
+                for (p in l.packages) from[p] = minOf(from[p] ?: Long.MAX_VALUE, f)
+            }
+            return from.entries.sumOf { (p, f) -> byPackage(f)[p] ?: 0L }
+        }
 
         companion object {
             val NONE = Usage(emptyList(), 0L, 0L)
@@ -234,6 +263,7 @@ object AppLimits {
             put("minutes", l.minutes)
             put("packages", JsonArray(l.packages.sorted().map { JsonPrimitive(it) }))
             if (l.createdAt > 0) put("createdAt", l.createdAt)
+            l.deleteFromDay?.let { put("deleteFromDay", it) }
             l.pending?.let { p ->
                 put("pending", buildJsonObject {
                     put("minutes", p.minutes)
@@ -269,6 +299,7 @@ object AppLimits {
                     minutes = o["minutes"]!!.jsonPrimitive.intOrNull!!,
                     pending = pending,
                     createdAt = o["createdAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    deleteFromDay = o["deleteFromDay"]?.jsonPrimitive?.contentOrNull,
                 )
             } catch (e: Exception) {
                 null
