@@ -33,6 +33,7 @@
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/tvBlockedTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
@@ -53,8 +54,10 @@
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/tvBlockedUntil"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:gravity="center"
         android:text="until it unlocks"
         android:textColor="#FFCDD2"
         android:textSize="15sp" />
@@ -80,6 +83,27 @@
         android:text="Back to home"
         android:textColor="@color/white"
         app:strokeColor="#FFFFFF" />
+
+    <!-- Daily limit only: "I need more time" (rewarded ad), hidden in Strict mode -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnBlockedMoreTime"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="I need more time"
+        android:textColor="#FFCDD2"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvBlockedNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:textColor="#FFCDD2"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
 
     </LinearLayout>

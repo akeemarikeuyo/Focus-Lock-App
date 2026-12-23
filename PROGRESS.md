@@ -1,6 +1,6 @@
 # omaLOCK 2.0.0 — progress
 
-**Last updated:** 17 December 2026
+**Last updated:** 23 December 2026 (2.1.0 daily limits started on `omalock-2.1.0`, section H)
 **Status:** code for 2.0.0 is done and on a branch. **Not released.** Icon set + palette done (section A). Next: section B — draft the Play Store listing and the Play Console checklist; then Firebase / AdMob changes, then internal testing.
 
 Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antigravity). This file tracks what has actually been done against it.
@@ -101,6 +101,8 @@ Step-by-step instructions, listing text and Data safety answers: **`docs/play-co
 - [ ] Rename the app in AdMob to omaLOCK (cosmetic). Not editable: the app is linked to Play, so the name syncs from the store listing after it is published.
 - [ ] Optional (CTO P1): switch the "stop early" interstitial to a rewarded interstitial; upgrade `play-services-ads` to 24.x.
 
+- [x] (23 Dec 2026) **app-ads.txt**: added at https://akanniola.com/app-ads.txt (`akeemarikeuyo/web_portfolio` root, commit 9fe29ff); AdMob shows 100% of queries authorized. Local `Desktop\web potfolio\web_portfolio` is stale: re-clone before editing the portfolio.
+
 ### E. Testing on the phone (debug build installed)
 - [ ] Setup flow finds "omaLOCK" in Usage access / Display over other apps
 - [ ] Settings → Reliability check ticks update after each Fix
@@ -117,7 +119,7 @@ Step-by-step instructions, listing text and Data safety answers: **`docs/play-co
 - [ ] Merge `omalock-2.0.0` → `main` (and retire `new_feature_branch`) when 2.0.0 ships
 - [ ] Update old marketing assets (store graphics, reels, WhatsApp image) from "Focus Lock App" to omaLOCK
 
-### G. Next feature (2.1.0): Daily app limits — brainstormed 23 Dec 2026, waiting on Akeem's 4 decisions
+### G. Next feature (2.1.0): Daily app limits — brainstormed 23 Dec 2026; decided + first build 23 Dec 2026 (see H)
 Goal: enforce discipline and cut doomscrolling ("2027 is not for joke"); monetisation is secondary. Start on a new branch off `omalock-2.0.0` (e.g. `omalock-2.1.0`) once 2.0 has ~1 week of clean Crashlytics/vitals.
 
 **User experience**
@@ -143,11 +145,44 @@ Later options: friction tasks (breathing countdown, type a commitment), **omaLOC
 
 **Phasing**: 2.1 = limits + meter/warnings + block + rewarded unlock (cap 2) + strict mode + raise-tomorrow + coach creates limits. 2.2 = friction tasks, under-limit streak, weekly report/share card. Later = Pro, web blocking.
 
-**Decisions needed from Akeem (answer in a new chat, then start):**
-1. Escape when limit is hit: rewarded ad +10 min (max 2/day) + Strict mode as proposed, or different?
-2. Reset time: midnight for everyone, or user-chosen?
-3. omaLOCK Pro subscription: a 2027 goal, or ads only for now?
-4. Timing: start 2.1 now on a new branch, or after ~1 week of clean 2.0 crash data?
+**Decisions (Akeem, 23 Dec 2026):**
+1. Escape: as proposed: friction dialog, then rewarded ad: 1st unlock 1 ad = +10 min, 2nd unlock 2 ads = +5 min, then none (cap counted across all limits); opt-in Strict mode = no escape.
+2. Reset: **midnight** (local) for everyone.
+3. **Ads only** for now; the app stays free (no Pro in 2.1).
+4. **Start now** on branch `omalock-2.1.0` (off `omalock-2.0.0`) for on-device testing.
+
+### H. 2.1.0 build (branch `omalock-2.1.0`, versionCode 25, versionName 2.1.0)
+Built 23 Dec 2026, not yet committed or on a phone. `./gradlew testDebugUnitTest assembleDebug`: 85 unit tests pass (25 new in `AppLimitsTest`); release Kotlin compiles.
+
+What's in it:
+- `AppLimits.kt` (pure, tested): usage per package from UsageEvents (resumed/paused/stopped per activity, screen-off ends the interval, events read from 3 h before midnight and clipped), remaining = limit + bonus − used, anti-cheat edits (fewer minutes / added apps apply now; more minutes / removed apps → `pending` from tomorrow), Strict-off from tomorrow, unlock offers, warnings (75 % / 5 min / 1 min, thresholds bigger than the budget skipped), JSON storage.
+- `LimitStore.kt`: limits + Strict mode in FocusPrefs (backed up); today's unlocks / bonus / warned levels in FocusDeviceState (reset at the first read of a new day).
+- `LimitEnforcer.kt` + `BlockerService`: service runs all day while any limit exists (`FocusState.limitsNeedService`; Stop Lock no longer kills it then). 2 s checks; 500 ms while a limited app is in front or a lock is on; full usage read only on entering/leaving a limited app, every 60 s inside one, after screen-on and at midnight. Ongoing notification shows "Socials: 12 min left today". Warnings on a new "Daily limit warnings" channel. Locks still win over limits.
+- Block screen (`BlockedActivity`, extra `limit_id`): "You've used your 40 min of Socials today", countdown to midnight, "I need more time" → "Is it worth it?" → rewarded ad(s) → bonus + reopens the app. No ad / no consent / timeout (8 s) → time granted anyway (don't trap; daily cap still applies). Strict mode or cap used → no button, goes home after 6 s.
+- UI: home card "⏳ Daily limits" (meters), `LimitsActivity` (meters, pending changes, Strict mode, rules), `LimitEditActivity` (presets Socials / Games / Custom, 1–240 min slider, app picker, delete refused while used up).
+- Coach: new `set_app_limit` tool ("30 min of TikTok a day") → confirm dialog → creates the limit (or updates one with the same name, same anti-cheat rules).
+- Analytics: `limit_created`, `limit_reached` (once per limit per day), `limit_unlock` (param `ads`). No app or group names.
+- Manifest: 2 activities; FGS `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` now also says "tracks time in user-chosen apps to enforce their daily limits".
+
+**Phone test 23 Dec 2026 (debug 2.1.0 installed; Play 2.0.0 uninstalled, Repeat Daily test ended):** 2-min Socials limit hit → block screen → test rewarded ad → +10 min worked; no crashes. Found + fixed: (1) a limit created late in the day counted the whole day's earlier use, so it was used up and undeletable on save → limits now count from `createdAt` on their first day (`AppLimits.Usage`, `countFrom`); (2) Telegram (like WhatsApp) excluded from the Socials preset and "Select Socials". 88 unit tests pass. Test limits removed over adb. Repeat Daily 10 pm–7 am re-activated; night 1 on 2.1.0 is not a clean "started by itself" result (app was force-stopped/reinstalled at 22:00).
+
+**Before the 2.1.0 release (blockers):**
+- [x] (23 Dec 2026) AdMob **Rewarded** unit "Limit unlock" `ca-app-pub-4473657267431851/2788583190` (reward 1 × "Extra time", no partner bidding / SSV / frequency cap) set in `app/src/release/.../AdUnits.kt`. Debug builds keep Google's test unit.
+- [ ] Play Console → App content → Foreground service: update the specialUse description to mention daily limits (matches the manifest text).
+- [ ] Data safety / privacy.html: no change expected (usage stays on the phone, Analytics counts only). Re-check before release.
+- [ ] Measure battery on the S24 over a full day with 2 limits.
+
+**Testing on the phone (debug build: needs the Play build uninstalled first, which wipes its schedule):**
+- [ ] Create Socials with a 2–3 min limit → warning at 1 min left → block screen at 0 with countdown to midnight
+- [ ] "I need more time" → test ad → +10 min and the app reopens; 2nd time asks for 2 ads (+5); 3rd time no button
+- [ ] Skip the ad halfway → no time added, offer shown again
+- [ ] Strict mode on → no button; switch off → still strict until midnight
+- [ ] Raise a limit → "From tomorrow" shown, today unchanged; lower it → applies at once; remove an app → still limited today
+- [ ] Delete a used-up limit → refused; delete a fresh one → service stops if nothing else needs it
+- [ ] Usage matches Digital Wellbeing (±1–2 min) after a normal day; an app open across midnight counts from 00:00
+- [ ] Limits + a schedule lock at the same time; Stop Lock keeps limits running
+- [ ] Reboot → limits still enforced; revoke Usage access → home card and Limits screen say "paused"
+- [ ] Coach: "give me 30 minutes of TikTok a day" → confirm → limit created
 
 ### Later (CTO P2, v2.1+)
 Multiple schedules + day-of-week, Strict Mode (no early unlock), omaLOCK Pro subscription, translations, in-app review prompt.

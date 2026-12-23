@@ -226,6 +226,10 @@ class ChatActivity : AppCompatActivity() {
                     replaceLastMessage("Got it. Checking your schedule...")
                     handleSchedulingCommand(response)
                 }
+                is CoachResponse.LimitRequest -> {
+                    replaceLastMessage("Got it. Finding those apps...")
+                    handleLimitCommand(response)
+                }
                 is CoachResponse.Message -> replaceLastMessage(response.text)
             }
         }
@@ -293,6 +297,48 @@ class ChatActivity : AppCompatActivity() {
 
         } catch (e: Exception) {
             appendChat(coach, "I tried to schedule that, but I got confused. Try again?")
+        }
+    }
+
+    /** Creates (or tightens) a daily limit the coach proposed, after the user confirms. */
+    private fun handleLimitCommand(request: CoachResponse.LimitRequest) {
+        lifecycleScope.launch {
+            val apps = withContext(Dispatchers.IO) { AppCatalog.load(this@ChatActivity, withIcons = false) }
+            val matched = AppCatalog.match(apps, request.apps)
+            if (matched.isEmpty()) {
+                appendChat(coach, "I couldn't find \"${request.apps}\" on your phone. Open ⏳ Daily limits on the home screen to pick the apps yourself.")
+                return@launch
+            }
+            val minutes = request.minutes.coerceIn(AppLimits.MIN_MINUTES, AppLimits.MAX_MINUTES)
+            val name = request.name.replaceFirstChar { it.uppercase() }
+            val existing = LimitStore.limits(this@ChatActivity).firstOrNull { it.name.equals(name, ignoreCase = true) }
+            val names = matched.map { it.name }
+            val appList = if (names.size <= 6) names.joinToString(", ") else names.take(5).joinToString(", ") + " and ${names.size - 5} more"
+            val note = when {
+                existing != null && minutes > existing.minutes ->
+                    "\n\nYou already have ${existing.name} at ${LimitStore.formatMinutes(existing.minutes)}. More time starts tomorrow."
+                existing != null -> "\n\nThis replaces your current ${existing.name} limit."
+                else -> ""
+            }
+            AlertDialog.Builder(this@ChatActivity)
+                .setTitle("Limit $name to ${LimitStore.formatMinutes(minutes)} a day? ⏳")
+                .setMessage("Apps: $appList\n\nWhen the time is used up, they lock until midnight.$note")
+                .setPositiveButton("YES, SET IT") { _, _ ->
+                    val packages = matched.map { it.packageName }.toSet()
+                    if (existing != null) {
+                        LimitStore.update(this@ChatActivity, existing.id, name, packages, minutes)
+                    } else {
+                        LimitStore.create(this@ChatActivity, name, packages, minutes)
+                        com.google.firebase.analytics.FirebaseAnalytics.getInstance(this@ChatActivity).logEvent("limit_created", null)
+                    }
+                    appendChat(coach, "⏳ Done. $name: ${LimitStore.formatMinutes(minutes)} a day. I'll warn you before it runs out.")
+                    if (!SetupPermissions.isReady(this@ChatActivity)) {
+                        appendChat(coach, "One moment: ${getString(R.string.app_name)} needs 2 quick permissions before limits can work.")
+                        startActivity(Intent(this@ChatActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, "Done"))
+                    }
+                }
+                .setNegativeButton("Cancel") { _, _ -> appendChat(coach, "Okay, no limit set.") }
+                .show()
         }
     }
 

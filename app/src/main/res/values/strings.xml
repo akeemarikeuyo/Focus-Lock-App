@@ -50,4 +50,22 @@
     <string name="help_support">Help &amp; support</string>
     <string name="privacy_options">Ad privacy choices</string>
     <string name="version_label">omaLOCK %1$s</string>
+    <!-- Daily app limits (2.1.0) -->
+    <string name="channel_limits_name">Daily limit warnings</string>
+    <string name="channel_limits_description">When an app group is close to its daily limit</string>
+    <string name="limits_title">Daily limits</string>
+    <string name="limits_intro">Give a group of apps a daily time budget. When it\'s used up, the apps lock until midnight.</string>
+    <string name="limits_setup_warning">⚠️ Limits are paused: omaLOCK needs Usage access and Display over other apps. Tap to fix.</string>
+    <string name="limits_empty">No limits yet. Start with your socials.</string>
+    <string name="limits_add">＋  Add a limit</string>
+    <string name="limits_strict_title">Strict mode</string>
+    <string name="limits_strict_switch">No \"I need more time\"</string>
+    <string name="limits_strict_hint">When a limit runs out, there\'s no way to unlock it until midnight. Turning this off takes effect tomorrow.</string>
+    <string name="limits_rules">How limits work: lowering a limit or adding apps works right away. Raising a limit or removing apps starts tomorrow. A used-up limit can\'t be deleted until midnight. Limits reset at midnight. Your usage never leaves your phone.</string>
+    <string name="limits_new">New limit</string>
+    <string name="limits_edit">Edit limit</string>
+    <string name="limits_name_hint">Name, e.g. Socials</string>
+    <string name="limits_delete">Delete</string>
+    <string name="limits_save">Save</string>
+    <string name="limits_card_empty">Cut doomscrolling: give apps a daily time budget</string>
 </resources>

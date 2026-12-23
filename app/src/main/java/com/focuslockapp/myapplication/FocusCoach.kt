@@ -32,6 +32,9 @@ sealed class CoachResponse {
         val endDate: String?,
         val endTime: String?,
     ) : CoachResponse()
+
+    /** "Give me 30 min of TikTok a day": a daily limit for a group of apps (2.1.0). */
+    data class LimitRequest(val name: String, val minutes: Int, val apps: String) : CoachResponse()
 }
 
 object FocusCoach {
@@ -48,6 +51,20 @@ object FocusCoach {
             "end_time" to Schema.string("End time in HH:MM 24-hour format"),
         ),
         optionalParameters = listOf("start_date", "start_time"),
+    )
+
+    private val appLimitFunction = FunctionDeclaration(
+        name = "set_app_limit",
+        description = "Call this when the user wants a DAILY TIME LIMIT on apps (e.g. 'only 30 minutes of TikTok " +
+            "a day', 'limit my socials to 1 hour daily', 'cap games at 45 min'). Not for blocking a time window.",
+        parameters = mapOf(
+            "name" to Schema.string("Short name for the group, e.g. Socials, Games, TikTok"),
+            "minutes" to Schema.integer("Minutes allowed per day, shared by all the apps in the group"),
+            "apps" to Schema.string(
+                "Which apps: 'socials' for all social media apps, 'games' for all games, or app names " +
+                    "separated by commas, e.g. 'TikTok, Instagram'"
+            ),
+        ),
     )
 
     /** Role names Gemini expects in a multi-turn request. */
@@ -93,6 +110,8 @@ object FocusCoach {
             2. If the user asks to schedule or block apps, call the schedule_focus_block tool
                instead of replying with text. Infer the 'reason' from their message; if unsure, use 'Focus'.
                Only set start_date/start_time if the user asked for a later start; otherwise leave them out.
+            2b. If the user wants a daily time budget for apps ("30 min of TikTok a day"), call set_app_limit.
+               Limits reset at midnight. Raising a limit only takes effect the next day.
             3. Use the earlier turns for context, but answer the latest user message.
             4. Write plain text only: no Markdown (no *, **, # or bullet symbols); the chat shows them as-is.
         """.trimIndent()
@@ -113,7 +132,7 @@ object FocusCoach {
                 maxOutputTokens = 1024
                 thinkingConfig = thinkingConfig { thinkingLevel = thinkingLevelOf(settings.thinkingLevel) }
             },
-            tools = listOf(Tool.functionDeclarations(listOf(scheduleBlockFunction))),
+            tools = listOf(Tool.functionDeclarations(listOf(scheduleBlockFunction, appLimitFunction))),
             systemInstruction = content { text(systemText) },
             // Fail fast instead of leaving the user on "Thinking..." for minutes.
             requestOptions = RequestOptions(timeoutInMillis = settings.timeoutMs),
@@ -167,6 +186,19 @@ object FocusCoach {
                 endDate = args.str("end_date"),
                 endTime = args.str("end_time"),
             )
+        }
+        val limitCall = response.functionCalls.firstOrNull { it.name == "set_app_limit" }
+        if (limitCall != null) {
+            val args = limitCall.args
+            val minutes = args.str("minutes")?.toDoubleOrNull()?.toInt()
+            val apps = args.str("apps")
+            if (minutes != null && !apps.isNullOrBlank()) {
+                return CoachResponse.LimitRequest(
+                    name = args.str("name")?.takeIf { it.isNotBlank() } ?: "My limit",
+                    minutes = minutes,
+                    apps = apps,
+                )
+            }
         }
         return CoachResponse.Message(response.text ?: "Focus.")
     }

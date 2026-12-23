@@ -52,6 +52,15 @@
             android:exported="false" />
 
         <activity
+            android:name=".LimitsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".LimitEditActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ChatActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize">
@@ -62,7 +71,7 @@
             android:exported="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Monitors the foreground app to block user-selected distracting apps during a focus session" />
+                android:value="Monitors the foreground app to block user-selected distracting apps during a focus session, and tracks time in user-chosen apps to enforce their daily limits" />
         </service>
 
         <activity android:name=".BlockedActivity"

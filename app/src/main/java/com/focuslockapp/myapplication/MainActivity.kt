@@ -267,6 +267,27 @@ class MainActivity : AppCompatActivity() {
         btnEndTime.alpha = alpha
         checkRepeat.alpha = alpha
         updateSelectedCount()
+        refreshLimitsCard()
+    }
+
+    /** "Socials 28 of 40 min · Games 5 of 30 min" (usage is read off the main thread). */
+    private fun refreshLimitsCard() {
+        val tv = findViewById<TextView>(R.id.tvLimitsDetail) ?: return
+        if (!LimitStore.hasLimits(this)) {
+            tv.text = getString(R.string.limits_card_empty)
+            return
+        }
+        lifecycleScope.launch {
+            val usage = withContext(Dispatchers.IO) { LimitStore.usageToday(this@MainActivity) }
+            if (isFinishing || isDestroyed) return@launch
+            tv.text = when {
+                !SetupPermissions.isReady(this@MainActivity) -> "Paused: a permission is off. Tap to fix."
+                else -> LimitStore.limits(this@MainActivity).joinToString(" · ") { limit ->
+                    if (LimitStore.remainingMs(this@MainActivity, limit, usage) <= 0) "${limit.name} used up"
+                    else "${limit.name} ${LimitStore.meterText(this@MainActivity, limit, usage)}"
+                }
+            }
+        }
     }
 
     private fun updateSelectedCount() {
@@ -298,7 +319,8 @@ class MainActivity : AppCompatActivity() {
             if (blockIfLocked()) return@setOnClickListener
             val isSelecting = (it as Button).text.toString() == "Select Socials"
             for (item in appItems) {
-                if (item.isSocial && !item.packageName.contains("whatsapp")) {
+                // Messaging (WhatsApp, Telegram) is how people reach you: never bulk-selected.
+                if (item.isSocial && !AppCatalog.isMessaging(item.packageName)) {
                     if (isSelecting) selectedPackages += item.packageName else selectedPackages -= item.packageName
                 }
             }
@@ -321,6 +343,9 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.btnSettings)?.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<View>(R.id.cardLimits)?.setOnClickListener {
+            startActivity(Intent(this, LimitsActivity::class.java))
         }
 
         loadSavedSettings()

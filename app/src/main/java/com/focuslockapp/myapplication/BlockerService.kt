@@ -26,7 +26,8 @@ import java.util.Locale
  * Foreground service that sends the user to the block screen when a blocked app comes to the
  * front. Battery rules:
  *  - Screen off: no checks at all (nothing can be opened).
- *  - Inside a lock window: check every 500 ms.
+ *  - Inside a lock window, or while an app with a daily limit is in front: check every 500 ms.
+ *  - Daily limits set, no lock window: check every 2 s (2.1.0).
  *  - Waiting for a window (only when exact alarms aren't allowed): check every 30 s and don't
  *    read usage events at all.
  */
@@ -44,6 +45,7 @@ class BlockerService : Service() {
 
     private lateinit var firebaseAnalytics: FirebaseAnalytics
     private var lastMarkedFocusDay: String? = null
+    private lateinit var limits: LimitEnforcer
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -51,6 +53,7 @@ class BlockerService : Service() {
                 Intent.ACTION_SCREEN_OFF -> pauseLoop()
                 Intent.ACTION_SCREEN_ON -> {
                     reseedForegroundApp()
+                    limits.invalidate() // the screen-off time must not count as time in an app
                     resumeLoop()
                 }
             }
@@ -63,6 +66,7 @@ class BlockerService : Service() {
         super.onCreate()
         isRunning = true
         firebaseAnalytics = FirebaseAnalytics.getInstance(this)
+        limits = LimitEnforcer(this)
         loadConfigFromPrefs()
         reseedForegroundApp()
 
@@ -130,7 +134,9 @@ class BlockerService : Service() {
         // --- 1. IS ANYTHING BEING BLOCKED RIGHT NOW? ---
         val isAiActive = FocusState.isAiLockActive(this, now)
         val isManualActive = FocusState.isManualBlockingNow(this, now)
-        if (!isAiActive && !isManualActive) {
+        val lockActive = isAiActive || isManualActive
+        val limitsActive = limits.hasLimits()
+        if (!lockActive && !limitsActive) {
             wasBlocking = false
             if (FocusState.canSleepBetweenWindows(this)) {
                 // Window over (or not started): shut down — the notification goes away — and
@@ -144,42 +150,65 @@ class BlockerService : Service() {
                 FocusState.refreshTile(this)
                 stopSelf()
             } else {
-                refreshStatusNotification(now)
+                refreshStatusNotification(now, lockActive = false)
             }
             return IDLE_INTERVAL_MS
         }
 
-        // Entering a window: forget whatever was in front hours ago and start fresh.
+        // Entering a window (or the service just started for limits): forget whatever was in
+        // front hours ago and start fresh.
         if (!wasBlocking) {
             wasBlocking = true
             reseedForegroundApp()
+            limits.invalidate()
         }
         updateCurrentForegroundApp()
-        refreshStatusNotification(now)
-        markFocusDayOnce()
+        refreshStatusNotification(now, lockActive)
+        if (lockActive) markFocusDayOnce()
 
-        val currentApp = currentForegroundApp ?: return ACTIVE_INTERVAL_MS
-        if (currentApp == packageName) return ACTIVE_INTERVAL_MS // never block ourselves
+        val currentApp = currentForegroundApp
+        // Keeps usage reads and warnings current even while omaLOCK itself is in front.
+        val usedUp = if (limitsActive && currentApp != packageName) limits.check(now, currentApp) else null
+        val idleDelay = when {
+            lockActive -> ACTIVE_INTERVAL_MS
+            limits.isLimited(currentApp, now) -> ACTIVE_INTERVAL_MS
+            else -> LIMITS_INTERVAL_MS
+        }
+        if (currentApp == null || currentApp == packageName) return idleDelay // never block ourselves
 
         // --- 2. THE ACTIVE BLOCK LIST ---
         // Selected apps are blocked by either lock; the coach lock also adds social apps.
-        val blocked = if (isAiActive) blockedPackages + SOCIAL_PACKAGES else blockedPackages
+        val blocked = when {
+            isAiActive -> blockedPackages + SOCIAL_PACKAGES
+            isManualActive -> blockedPackages
+            else -> emptySet()
+        }
 
         // --- 3. BLOCK THE APP ---
         if (currentApp in blocked) {
             FocusState.recordBlock(this)
             // Counts blocks only: which app was blocked stays on the phone (privacy policy + Data safety).
             firebaseAnalytics.logEvent("distraction_blocked", null)
-
-            startActivity(
+            showBlockScreen(Intent(this, BlockedActivity::class.java))
+        } else if (usedUp != null) {
+            // --- 4. DAILY LIMIT USED UP ---
+            FocusState.recordBlock(this, markFocusDay = false)
+            // No app or group names in analytics (privacy policy).
+            if (LimitStore.markReachedOnce(this, usedUp.id)) firebaseAnalytics.logEvent("limit_reached", null)
+            showBlockScreen(
                 Intent(this, BlockedActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(BlockedActivity.EXTRA_LIMIT_ID, usedUp.id)
+                    .putExtra(BlockedActivity.EXTRA_PACKAGE, currentApp)
             )
-            // Our block screen is now in front. Without this, the next checks would still see
-            // the blocked app (its foreground event arrives first) and count it 2-3 times.
-            currentForegroundApp = packageName
         }
-        return ACTIVE_INTERVAL_MS
+        return idleDelay
+    }
+
+    private fun showBlockScreen(intent: Intent) {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        // Our block screen is now in front. Without this, the next checks would still see
+        // the blocked app (its foreground event arrives first) and count it 2-3 times.
+        currentForegroundApp = packageName
     }
 
     private fun markFocusDayOnce() {
@@ -220,19 +249,25 @@ class BlockerService : Service() {
             channel.setSound(null, null)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        val status = FocusState.statusText(this)
+        val status = currentStatusText(System.currentTimeMillis(), FocusState.isBlockingNow(this))
         lastStatusText = status
         startForeground(NOTIFICATION_ID, buildNotification(status))
+    }
+
+    /** A running lock first; otherwise the daily-limit meter; otherwise the lock schedule. */
+    private fun currentStatusText(now: Long, lockActive: Boolean): String {
+        if (!lockActive && ::limits.isInitialized) limits.statusText(now, currentForegroundApp)?.let { return it }
+        return FocusState.statusText(this)
     }
 
     /**
      * Keeps the ongoing notification honest: "Scheduled: starts at 6:50 PM" vs
      * "Blocking until 6:30 AM". Checked every 5 s at most; only re-posted when the text changes.
      */
-    private fun refreshStatusNotification(now: Long) {
+    private fun refreshStatusNotification(now: Long, lockActive: Boolean) {
         if (now - lastStatusCheck < 5_000) return
         lastStatusCheck = now
-        val status = FocusState.statusText(this)
+        val status = currentStatusText(now, lockActive)
         if (status == lastStatusText) return
         lastStatusText = status
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(status))
@@ -273,6 +308,7 @@ class BlockerService : Service() {
         private const val NOTIFICATION_ID = 1
         const val ACTIVE_INTERVAL_MS = 500L
         const val IDLE_INTERVAL_MS = 30_000L
+        const val LIMITS_INTERVAL_MS = 2_000L
 
         // Blocked automatically during a coach lock.
         private val SOCIAL_PACKAGES = setOf(

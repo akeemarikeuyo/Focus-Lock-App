@@ -156,7 +156,11 @@ object FocusState {
     fun aiLockEndMillis(context: Context) = state(context).getLong(KEY_AI_END, 0)
     fun aiLockReason(context: Context): String = state(context).getString(KEY_AI_REASON, null) ?: "Focus"
 
+    /** A lock is on (blocking now or waiting for its start time). Daily limits don't count. */
     fun shouldServiceRun(context: Context) = isManualActive(context) || isAiLockPendingOrActive(context)
+
+    /** Daily limits need the blocker running all day, not only inside lock windows (2.1.0). */
+    fun limitsNeedService(context: Context) = LimitStore.hasLimits(context)
 
     /**
      * The window of a one-off (non-repeating) session; null for Repeat Daily and "always on".
@@ -326,10 +330,9 @@ object FocusState {
             .commit()
         cancelAutoStop(context)
         cancelWake(context)
-        FocusWatchdogWorker.cancel(context)
         cancelActivationNotification(context)
-        context.stopService(Intent(context, BlockerService::class.java))
-        refreshTile(context)
+        // Stops the blocker and the watchdog, unless daily limits still need them.
+        syncService(context)
     }
 
     /** End of a one-off (non-repeating) manual session. Leaves a running coach lock alone. */
@@ -371,6 +374,11 @@ object FocusState {
         if (isBlockingNow(context)) {
             cancelWake(context)
             startBlockerService(context)
+        } else if (limitsNeedService(context)) {
+            // Limits are checked all day; the running blocker also notices a lock starting,
+            // and the wake alarm stays as a backup.
+            startBlockerService(context)
+            scheduleNextWake(context)
         } else if (shouldServiceRun(context) && !canSleepBetweenWindows(context)) {
             // No "Alarms & reminders" permission: we can't be woken exactly at the start
             // time, so keep the blocker running (it checks every 30 s between windows).
@@ -383,7 +391,8 @@ object FocusState {
             cancelActivationNotification(context)
             scheduleNextWake(context)
         }
-        if (shouldServiceRun(context)) FocusWatchdogWorker.schedule(context) else FocusWatchdogWorker.cancel(context)
+        if (shouldServiceRun(context) || limitsNeedService(context)) FocusWatchdogWorker.schedule(context)
+        else FocusWatchdogWorker.cancel(context)
         refreshTile(context)
     }
 
@@ -567,11 +576,11 @@ object FocusState {
 
     // ---------------------------------------------------------------- stats
 
-    /** Lifetime count — no longer reset when a session starts. */
-    fun recordBlock(context: Context) {
+    /** Lifetime count — no longer reset when a session starts. Limit blocks don't extend the streak. */
+    fun recordBlock(context: Context, markFocusDay: Boolean = true) {
         val p = prefs(context)
         p.edit().putInt(KEY_BLOCK_COUNT, p.getInt(KEY_BLOCK_COUNT, 0) + 1).apply()
-        markFocusDay(context)
+        if (markFocusDay) markFocusDay(context)
     }
 
     fun blockCount(context: Context) = prefs(context).getInt(KEY_BLOCK_COUNT, 0)
