@@ -168,9 +168,10 @@ What's in it:
 
 **Before the 2.1.0 release (blockers):**
 - [x] (23 Dec 2026) AdMob **Rewarded** unit "Limit unlock" `ca-app-pub-4473657267431851/2788583190` (reward 1 × "Extra time", no partner bidding / SSV / frequency cap) set in `app/src/release/.../AdUnits.kt`. Debug builds keep Google's test unit.
-- [ ] Play Console → App content → Foreground service: update the specialUse description to mention daily limits (matches the manifest text).
+- [x] (24 Dec 2026) Play Console → App content → Foreground service permissions: description replaced (omaLOCK, locks + daily limits, why it can't be deferred).
+- [ ] Same form: **new video link** showing daily limits (create limit → block screen → "min left today" notification; unlisted, < 1 min). Current link is the old lock-only Short. Must be in before 2.1.0 goes for review.
 - [ ] Data safety / privacy.html: no change expected (usage stays on the phone, Analytics counts only). Re-check before release.
-- [ ] Measure battery on the S24 over a full day with 2 limits.
+- [ ] Measure battery on the S24 over a full day with 2 limits. (24 Dec 2026 overnight check: omaLOCK 16.8 of 1,819 mAh in 9 h ≈ 0.9 %, background ≈ 3 mAh; the 3.6 MB data was a user-watched rewarded ad. CPU 3 min 23 s in 9 h.)
 
 **Testing on the phone (debug build: needs the Play build uninstalled first, which wipes its schedule):**
 - [ ] Create Socials with a 2–3 min limit → warning at 1 min left → block screen at 0 with countdown to midnight
