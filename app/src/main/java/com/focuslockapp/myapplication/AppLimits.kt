@@ -220,11 +220,50 @@ object AppLimits {
      * First unlock of the day: 1 ad for 10 min. Second: 2 ads for 5 min. Then none. Strict mode:
      * none. Counted across all limits, so the escape stays rare.
      */
-    fun unlockOffer(unlocksToday: Int, strict: Boolean): UnlockOffer? = when {
+    fun unlockOffer(unlocksToday: Int, strict: Boolean, restDay: Boolean = false, limitMinutes: Int = 0): UnlockOffer? = when {
         strict -> null
-        unlocksToday <= 0 -> UnlockOffer(adsRequired = 1, bonusMinutes = 10)
-        unlocksToday == 1 -> UnlockOffer(adsRequired = 2, bonusMinutes = 5)
+        unlocksToday <= 0 -> UnlockOffer(adsRequired = 1, bonusMinutes = if (restDay) restBonus(limitMinutes, 2, 10, 60) else 10)
+        unlocksToday == 1 -> UnlockOffer(adsRequired = 2, bonusMinutes = if (restDay) restBonus(limitMinutes, 4, 5, 30) else 5)
         else -> null
+    }
+
+    /**
+     * Weekend / public-holiday bonus: the first unlock gives half the limit (10 to 60 min), the
+     * second a quarter (5 to 30 min). The limit still applies; each ad is just worth more.
+     */
+    private fun restBonus(limitMinutes: Int, divisor: Int, min: Int, max: Int) =
+        (limitMinutes / divisor).coerceIn(min, max)
+
+    /** The bonus minutes of the first and second unlock on a rest day, for the "weekend bonus" notes. */
+    fun restBonuses(limitMinutes: Int): Pair<Int, Int> =
+        restBonus(limitMinutes, 2, 10, 60) to restBonus(limitMinutes, 4, 5, 30)
+
+    /**
+     * The weekend days of [country] (ISO code), as [java.util.Calendar] day-of-week numbers:
+     * Saturday and Sunday unless the country rests on other days.
+     */
+    fun weekendDays(country: String): List<Int> {
+        val fri = java.util.Calendar.FRIDAY
+        val sat = java.util.Calendar.SATURDAY
+        val sun = java.util.Calendar.SUNDAY
+        return when (country.uppercase()) {
+            // Friday and Saturday.
+            "SA", "EG", "KW", "QA", "BH", "OM", "JO", "IL", "IQ", "DZ", "LY", "SD", "YE", "SY", "BD", "MV", "PS" -> listOf(fri, sat)
+            "IR" -> listOf(fri)
+            "NP" -> listOf(sat)
+            "BN" -> listOf(fri, sun)
+            else -> listOf(sat, sun)
+        }
+    }
+
+    /** True if [day] ("yyyy-MM-dd") is a weekend day in [country] (see [weekendDays]). */
+    fun isWeekend(day: String, country: String = ""): Boolean {
+        val parts = day.split("-").mapNotNull { it.toIntOrNull() }
+        if (parts.size != 3) return false
+        val c = java.util.GregorianCalendar(TimeZone.getTimeZone("UTC"))
+        c.clear()
+        c.set(parts[0], parts[1] - 1, parts[2])
+        return c.get(java.util.Calendar.DAY_OF_WEEK) in weekendDays(country)
     }
 
     // ------------------------------------------------------------------ warnings

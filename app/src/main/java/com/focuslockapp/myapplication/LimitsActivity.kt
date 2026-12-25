@@ -39,6 +39,13 @@ class LimitsActivity : AppCompatActivity() {
             startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_BUTTON_TEXT, getString(R.string.done)))
         }
         // Strict mode now covers locks too, so its switch lives in Settings.
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.switchHolidays)
+            .setOnCheckedChangeListener { button, on ->
+                if (!button.isPressed || on == HolidayStore.isSwitchOn(this)) return@setOnCheckedChangeListener
+                HolidayStore.setSwitch(this, on)
+                renderRestCard()
+                if (on) HolidayStore.refreshIfDue(this, onDone = { if (!isDestroyed) renderRestCard() })
+            }
         findViewById<View>(R.id.tvStrictStatus).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -68,6 +75,9 @@ class LimitsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvStrictStatus).setText(
             if (StrictMode.isOn(this, StrictMode.Kind.LIMITS)) R.string.limits_strict_on else R.string.limits_strict_off
         )
+
+        renderRestCard()
+        HolidayStore.refreshIfDue(this, onDone = { if (!isDestroyed) renderRestCard() })
 
         lifecycleScope.launch {
             val usage = withContext(Dispatchers.IO) { LimitStore.usageToday(this@LimitsActivity) }
@@ -117,6 +127,42 @@ class LimitsActivity : AppCompatActivity() {
                 startActivity(Intent(this, LimitEditActivity::class.java).putExtra(LimitEditActivity.EXTRA_LIMIT_ID, limit.id))
             }
             container.addView(row)
+        }
+    }
+
+    /** What weekends and public holidays bring, and the holidays switch. */
+    private fun renderRestCard() {
+        val rest = HolidayStore.restDay(this)
+        findViewById<TextView>(R.id.tvRestTitle).text = when {
+            rest == null -> getString(R.string.rest_card_title_weekday)
+            rest.holiday != null -> getString(R.string.rest_card_title_holiday, rest.holiday.name)
+            else -> getString(R.string.rest_card_title_weekend)
+        }
+        val days = HolidayStore.weekendDayNames(this)
+        val body = getString(R.string.rest_card_body, days.joinToString(", "))
+        findViewById<TextView>(R.id.tvRestBody).text =
+            if (LimitStore.isStrict(this)) body + "\n\n" + getString(R.string.rest_card_strict) else body
+
+        val on = HolidayStore.isSwitchOn(this)
+        val country = HolidayStore.countryName(this)
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.switchHolidays).apply {
+            text = getString(R.string.holidays_switch, country)
+            isChecked = on
+        }
+        val next = if (on) HolidayStore.nextHoliday(this) else null
+        findViewById<TextView>(R.id.tvHolidayInfo).text = when {
+            !on -> getString(R.string.holidays_off, days.joinToString(getString(R.string.and_separator)))
+            next != null -> {
+                val date = FocusSchedule.parseDay(next.day, java.util.TimeZone.getDefault())?.let {
+                    val pattern = android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEdMMM")
+                    java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(it))
+                } ?: next.day
+                val line = getString(R.string.holidays_next, next.name, date)
+                if (HolidayStore.startsTomorrow(this)) line + "\n" + getString(R.string.holidays_starts_tomorrow) else line
+            }
+            HolidayStore.isLoaded(this) -> getString(R.string.holidays_none, country)
+            HolidayStore.lastFetchFailed(this) -> getString(R.string.holidays_failed)
+            else -> getString(R.string.holidays_loading)
         }
     }
 

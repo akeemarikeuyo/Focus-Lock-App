@@ -102,10 +102,18 @@ class LimitEnforcer(private val context: Context) {
         val left = ((remainingMs + 59_999) / 60_000).toInt()
         val text = when (level) {
             AppLimits.WARN_1_MIN -> context.getString(R.string.warn_1_min, limit.name)
-            AppLimits.WARN_5_MIN -> context.getString(R.string.warn_5_min, limit.name)
+            AppLimits.WARN_5_MIN -> restBonusNote(limit, context.getString(R.string.warn_5_min, limit.name))
             else -> context.getString(R.string.warn_75, limit.name, LimitStore.formatMinutes(context, left))
         }
         notify(limit, text)
+    }
+
+    /** On a weekend or holiday, adds what the next unlock is worth. */
+    private fun restBonusNote(limit: AppLimits.Limit, text: String): String {
+        if (HolidayStore.restDay(context) == null) return text
+        val offer = LimitStore.unlockOffer(context, limit) ?: return text
+        val worth = context.resources.getQuantityString(R.plurals.offer_ads, offer.adsRequired, offer.adsRequired, offer.bonusMinutes)
+        return context.getString(R.string.warn_rest_bonus, text, worth)
     }
 
     private fun notify(limit: AppLimits.Limit, text: String) {

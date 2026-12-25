@@ -155,6 +155,8 @@ class MainActivity : AppCompatActivity() {
         // If a lock should be running but its service was killed, bring it back. (From the
         // foreground this is always allowed, which also clears any "tap to activate" alert.)
         FocusState.syncService(this)
+        // Weekend & holiday bonus: keep this year's public holidays saved (only with limits).
+        if (LimitStore.hasLimits(this)) HolidayStore.refreshIfDue(this)
         // Retry the reminder topic until it has succeeded once.
         FocusMessagingService.subscribeIfNeeded(this)
         uiRefreshHandler.removeCallbacks(uiRefreshRunnable)

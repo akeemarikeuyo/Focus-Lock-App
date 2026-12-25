@@ -153,8 +153,9 @@ object LimitStore {
     fun unlocksToday(context: Context) = daily(context).getInt(KEY_UNLOCKS, 0)
     fun bonusMinutes(context: Context, id: String) = daily(context).getInt(PREFIX_BONUS + id, 0)
 
-    fun unlockOffer(context: Context): AppLimits.UnlockOffer? =
-        AppLimits.unlockOffer(unlocksToday(context), isStrict(context))
+    /** The next unlock for [limit]: worth more on weekends and public holidays. */
+    fun unlockOffer(context: Context, limit: AppLimits.Limit): AppLimits.UnlockOffer? =
+        AppLimits.unlockOffer(unlocksToday(context), isStrict(context), HolidayStore.restDay(context) != null, limit.minutes)
 
     fun grantUnlock(context: Context, id: String, bonusMinutes: Int) {
         val s = daily(context)

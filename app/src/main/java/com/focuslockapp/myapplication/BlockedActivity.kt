@@ -101,7 +101,7 @@ class BlockedActivity : AppCompatActivity() {
         val note = findViewById<TextView>(R.id.tvBlockedNote)
         note.visibility = View.VISIBLE
         val strict = LimitStore.isStrict(this)
-        val offer = LimitStore.unlockOffer(this)
+        val offer = LimitStore.unlockOffer(this, limit)
         when {
             strict -> {
                 more.visibility = View.GONE
@@ -123,8 +123,11 @@ class BlockedActivity : AppCompatActivity() {
         if (offer == null || strict) handler.postDelayed({ goHome() }, 6000)
     }
 
-    private fun offerText(offer: AppLimits.UnlockOffer) =
-        resources.getQuantityString(R.plurals.offer_ads, offer.adsRequired, offer.adsRequired, offer.bonusMinutes)
+    private fun offerText(offer: AppLimits.UnlockOffer): String {
+        val text = resources.getQuantityString(R.plurals.offer_ads, offer.adsRequired, offer.adsRequired, offer.bonusMinutes)
+        val rest = HolidayStore.restDay(this) ?: return text
+        return rest.holiday?.let { getString(R.string.rest_offer_holiday, it.name, text) } ?: getString(R.string.rest_offer_weekend, text)
+    }
 
     /** Friction first: a moment to reconsider before the escape hatch. */
     private fun confirmMoreTime(limit: AppLimits.Limit, offer: AppLimits.UnlockOffer) {

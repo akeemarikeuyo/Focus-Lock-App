@@ -151,6 +151,25 @@
     </string-array>
 
     <!-- Limit notifications -->
+    <!-- Weekend & public-holiday bonus (2.1.0) -->
+    <string name="rest_card_title_weekday">🎉 Weekend &amp; holiday bonus</string>
+    <string name="rest_card_title_weekend">🎉 Weekend bonus today</string>
+    <string name="rest_card_title_holiday">🎉 Holiday bonus today: %1$s</string>
+    <string name="rest_card_body">On %1$s and public holidays, ads give you more time. The first unlock (1 ad) adds half your limit and the second (2 ads) adds a quarter. Your limits still count.</string>
+    <string name="rest_card_strict">Strict mode is on, so there are no unlocks, even on bonus days.</string>
+    <string name="holidays_switch">Include public holidays in %1$s</string>
+    <string name="holidays_next">Next holiday: %1$s, %2$s</string>
+    <string name="holidays_loading">Loading public holidays…</string>
+    <string name="holidays_failed">Couldn\'t load public holidays. Check your internet connection.</string>
+    <string name="holidays_none">No public holidays found for %1$s.</string>
+    <string name="holidays_starts_tomorrow">Public holidays count from tomorrow.</string>
+    <string name="holidays_off">Only %1$s get the bonus.</string>
+    <string name="and_separator">" and "</string>
+    <string name="holidays_privacy">Only your country code is sent to load the list (from date.nager.at).</string>
+    <string name="rest_offer_weekend">🎉 Weekend bonus: %1$s</string>
+    <string name="rest_offer_holiday">🎉 Holiday bonus (%1$s): %2$s</string>
+    <string name="edit_rest_bonus">🎉 Weekends &amp; public holidays: 1 ad = +%1$s, then 2 ads = +%2$s</string>
+    <string name="warn_rest_bonus">%1$s Bonus day: %2$s.</string>
     <string name="limit_left_status">%1$s: %2$s left today</string>
     <string name="limit_summary_status">Daily limits on · %1$s %2$s</string>
     <string name="warn_1_min">1 minute of %1$s left today. Wrap it up.</string>

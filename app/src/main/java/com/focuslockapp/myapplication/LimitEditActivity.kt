@@ -157,6 +157,9 @@ class LimitEditActivity : AppCompatActivity() {
 
     private fun updateMinutesLabel() {
         tvMinutes.text = getString(R.string.edit_minutes, LimitStore.formatMinutes(this, minutes()))
+        val (first, second) = AppLimits.restBonuses(minutes())
+        findViewById<TextView>(R.id.tvEditRestBonus).text =
+            getString(R.string.edit_rest_bonus, LimitStore.formatMinutes(this, first), LimitStore.formatMinutes(this, second))
         updateRulesHint()
     }
 

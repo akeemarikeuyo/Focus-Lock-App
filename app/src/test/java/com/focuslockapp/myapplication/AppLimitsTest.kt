@@ -199,6 +199,39 @@ class AppLimitsTest {
 
     @Test fun unlock_noneInStrictMode() {
         assertNull(AppLimits.unlockOffer(0, strict = true))
+        assertNull(AppLimits.unlockOffer(0, strict = true, restDay = true, limitMinutes = 60))
+    }
+
+    @Test fun unlock_restDayGivesHalfThenQuarter() {
+        assertEquals(AppLimits.UnlockOffer(1, 30), AppLimits.unlockOffer(0, false, restDay = true, limitMinutes = 60))
+        assertEquals(AppLimits.UnlockOffer(2, 15), AppLimits.unlockOffer(1, false, restDay = true, limitMinutes = 60))
+        assertNull(AppLimits.unlockOffer(2, false, restDay = true, limitMinutes = 60))
+        // Weekdays ignore the limit's size.
+        assertEquals(AppLimits.UnlockOffer(1, 10), AppLimits.unlockOffer(0, false, restDay = false, limitMinutes = 60))
+    }
+
+    @Test fun unlock_restDayHasFloorAndCap() {
+        assertEquals(10 to 5, AppLimits.restBonuses(15))   // never less than a weekday unlock
+        assertEquals(60 to 30, AppLimits.restBonuses(180)) // capped
+        assertEquals(20 to 10, AppLimits.restBonuses(40))
+    }
+
+    @Test fun isWeekend_saturdayAndSundayOnly() {
+        assertTrue(AppLimits.isWeekend("2026-12-26"))  // Saturday
+        assertTrue(AppLimits.isWeekend("2026-12-27"))  // Sunday
+        assertFalse(AppLimits.isWeekend("2026-12-25")) // Friday
+        assertFalse(AppLimits.isWeekend("2026-12-28")) // Monday
+        assertFalse(AppLimits.isWeekend("not a day"))
+        assertTrue(AppLimits.isWeekend("2026-12-26", "NG"))
+    }
+
+    @Test fun isWeekend_followsTheCountry() {
+        assertTrue(AppLimits.isWeekend("2026-12-25", "SA"))  // Friday in Saudi Arabia
+        assertTrue(AppLimits.isWeekend("2026-12-26", "SA"))  // Saturday
+        assertFalse(AppLimits.isWeekend("2026-12-27", "SA")) // Sunday is a work day there
+        assertTrue(AppLimits.isWeekend("2026-12-25", "IR"))
+        assertFalse(AppLimits.isWeekend("2026-12-26", "IR"))
+        assertTrue(AppLimits.isWeekend("2026-12-27", "AE"))  // the UAE rests Saturday and Sunday
     }
 
     // ------------------------------------------------------------------ warnings
