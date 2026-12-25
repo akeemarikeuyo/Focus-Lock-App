@@ -240,8 +240,14 @@ class BlockerService : Service() {
 
     private var lastStatusText: String? = null
     private var lastStatusCheck = 0L
+    private var statusWasImportant = false
+
+    private var inForeground = false
 
     private fun startForegroundWithNotification() {
+        // Already in the foreground and the user swiped the notification away: a new command
+        // (opening the app, saving a limit) mustn't bring it back.
+        if (inForeground && StatusDismissedReceiver.isDismissed(this)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID, getString(R.string.channel_service_name), NotificationManager.IMPORTANCE_LOW,
@@ -252,6 +258,8 @@ class BlockerService : Service() {
         val status = currentStatusText(System.currentTimeMillis(), FocusState.isBlockingNow(this))
         lastStatusText = status
         startForeground(NOTIFICATION_ID, buildNotification(status))
+        if (!inForeground) StatusDismissedReceiver.clear(this) // a fresh start always shows it
+        inForeground = true
     }
 
     /** A running lock first; otherwise the daily-limit meter; otherwise the lock schedule. */
@@ -263,6 +271,10 @@ class BlockerService : Service() {
     /**
      * Keeps the ongoing notification honest: "Scheduled: starts at 6:50 PM" vs
      * "Blocking until 6:30 AM". Checked every 5 s at most; only re-posted when the text changes.
+     *
+     * Once the user swipes it away it stays hidden (re-posting is what would bring it back)
+     * until it matters: a lock starts blocking, or the app in front is down to its last few
+     * minutes. Then it shows again and updates as usual until swiped away again.
      */
     private fun refreshStatusNotification(now: Long, lockActive: Boolean) {
         if (now - lastStatusCheck < 5_000) return
@@ -270,8 +282,16 @@ class BlockerService : Service() {
         if (LimitsWidget.hasWidgets(this)) {
             LimitsWidget.push(this, FocusState.statusText(this), limits.widgetLines(now, currentForegroundApp))
         }
+        val important = lockActive || (::limits.isInitialized && limits.isNearLimit(now, currentForegroundApp))
+        val becameImportant = important && !statusWasImportant
+        statusWasImportant = important
         val status = currentStatusText(now, lockActive)
-        if (status == lastStatusText) return
+        if (StatusDismissedReceiver.isDismissed(this)) {
+            if (!becameImportant) return
+            StatusDismissedReceiver.clear(this)
+        } else if (status == lastStatusText) {
+            return
+        }
         lastStatusText = status
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(status))
     }
@@ -294,6 +314,13 @@ class BlockerService : Service() {
             // Its own group: Android 16 otherwise bundles it into an "omaLOCK" summary, which
             // hides the text on the lock screen and keeps it out of Live Updates / the Now Bar.
             .setGroup("omalock_status")
+            // Swiped away (Android 14+): stay hidden until a lock or the last few minutes of a limit.
+            .setDeleteIntent(
+                PendingIntent.getBroadcast(
+                    this, 1, Intent(this, StatusDismissedReceiver::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            )
             .setContentIntent(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java),

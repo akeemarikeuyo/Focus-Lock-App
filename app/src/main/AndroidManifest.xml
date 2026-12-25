@@ -108,6 +108,7 @@
 
         <receiver android:name=".AutoStopReceiver" android:exported="false" />
         <receiver android:name=".FocusWakeReceiver" android:exported="false" />
+        <receiver android:name=".StatusDismissedReceiver" android:exported="false" />
 
         <!-- Backup reminder push (FCM topic "daily_reminder_v2", data messages). The daily reminder
              itself is scheduled on the device by DailyReminderWorker. -->

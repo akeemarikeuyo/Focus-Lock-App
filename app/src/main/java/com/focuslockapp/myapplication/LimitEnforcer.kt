@@ -91,6 +91,13 @@ class LimitEnforcer(private val context: Context) {
         return context.getString(R.string.limit_summary_status, busiest.name, LimitStore.meterText(context, busiest, live))
     }
 
+    /** True when [app] is limited and has [NEAR_LIMIT_MS] or less left today (or none). */
+    fun isNearLimit(now: Long, app: String?): Boolean {
+        if (app == null) return false
+        val live = liveUsage(now, app)
+        return limits(now).any { app in it.packages && LimitStore.remainingMs(context, it, live) <= NEAR_LIMIT_MS }
+    }
+
     /** Widget lines from the cached usage (no extra event reads). */
     fun widgetLines(now: Long, app: String?): List<String> = LimitsWidget.lines(context, liveUsage(now, app))
 
@@ -144,6 +151,7 @@ class LimitEnforcer(private val context: Context) {
 
     companion object {
         private const val REFRESH_MS = 60_000L
+        const val NEAR_LIMIT_MS = 5 * 60_000L
         private const val CHANNEL_ID = "LimitWarningsChannel"
         private const val WARNING_ID_BASE = 10_000
 
