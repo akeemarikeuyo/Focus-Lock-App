@@ -36,35 +36,29 @@ class HolidaysTest {
         assertTrue(Holidays.parseNager("{oops").isEmpty())
     }
 
-    @Test fun holidayOn_onlyFromAListSavedBeforeTheDay() {
-        val dayStart = 1_000_000L
+    @Test fun holidayOn_countsEvenIfTheListCameTheSameDay() {
         val xmas = Holidays.Holiday("2026-12-25", "Christmas Day")
-        val early = Holidays.Saved(dayStart - 1, listOf(xmas))
-        val sameDay = Holidays.Saved(dayStart + 5, listOf(xmas))
-        assertEquals(xmas, Holidays.holidayOn("2026-12-25", listOf(early), dayStart))
-        assertNull(Holidays.holidayOn("2026-12-25", listOf(sameDay), dayStart))
-        assertNull(Holidays.holidayOn("2026-12-24", listOf(early), dayStart))
-        assertNull(Holidays.holidayOn("2026-12-25", emptyList(), dayStart))
+        // Downloaded on Christmas afternoon: Christmas still counts (the switch handles cheating).
+        assertEquals(xmas, Holidays.holidayOn("2026-12-25", listOf(Holidays.Saved(1_000, listOf(xmas)))))
+        assertNull(Holidays.holidayOn("2026-12-24", listOf(Holidays.Saved(1_000, listOf(xmas)))))
+        assertNull(Holidays.holidayOn("2026-12-25", emptyList()))
     }
 
-    @Test fun holidayOn_usesTheNewestListBeforeTheDay() {
-        val dayStart = 1_000_000L
-        // The previous list had Eid on the 20th; a later fetch (still before the day) moved it.
+    @Test fun holidayOn_usesTheNewestList() {
+        // An older list had Eid on the 20th; a later fetch moved it.
         val old = Holidays.Saved(10, listOf(Holidays.Holiday("2027-03-20", "Eid")))
         val newer = Holidays.Saved(20, listOf(Holidays.Holiday("2027-03-21", "Eid")))
-        assertNull(Holidays.holidayOn("2027-03-20", listOf(newer, old), dayStart))
-        // A refresh on the day itself is ignored: the older list still counts.
-        val today = Holidays.Saved(dayStart + 1, emptyList())
-        assertEquals("Eid", Holidays.holidayOn("2027-03-21", listOf(today, newer), dayStart)?.name)
+        assertNull(Holidays.holidayOn("2027-03-20", listOf(newer, old)))
+        assertEquals("Eid", Holidays.holidayOn("2027-03-21", listOf(old, newer))?.name)
     }
 
     @Test fun builtIn_fillsNigeriaGapsAndWinsOverTheDownload() {
         val downloaded = listOf(Holidays.Saved(5, listOf(Holidays.Holiday("2026-12-28", "Boxing Day"))))
         val builtIn = Holidays.builtIn("NG", "2026")
-        // Shipped with the app: counts even though no list was saved before the day.
-        assertEquals("Boxing Day", Holidays.holidayOn("2026-12-26", emptyList(), 0, builtIn)?.name)
-        assertEquals("Boxing Day holiday", Holidays.holidayOn("2026-12-28", downloaded, 1_000, builtIn)?.name)
-        assertEquals("Eid-el-Fitr", Holidays.holidayOn("2027-03-10", emptyList(), 0, Holidays.builtIn("NG", "2027"))?.name)
+        // Shipped with the app: counts even without a downloaded list.
+        assertEquals("Boxing Day", Holidays.holidayOn("2026-12-26", emptyList(), builtIn)?.name)
+        assertEquals("Boxing Day holiday", Holidays.holidayOn("2026-12-28", downloaded, builtIn)?.name)
+        assertEquals("Eid-el-Fitr", Holidays.holidayOn("2027-03-10", emptyList(), Holidays.builtIn("NG", "2027"))?.name)
         assertTrue(Holidays.builtIn("GH", "2027").isEmpty())
         assertTrue(Holidays.builtIn("NG", "2027").all { it.day.startsWith("2027") })
         assertEquals("Boxing Day", Holidays.next("2026-12-26", downloaded, builtIn)?.name)

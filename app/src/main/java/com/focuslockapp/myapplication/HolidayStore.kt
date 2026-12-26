@@ -15,7 +15,7 @@ import java.util.TimeZone
  *
  * The holiday list comes from Nager.Date for the phone's country (SIM, then network, then the
  * language setting). Only the country code and year are sent. Lists are kept in FocusDeviceState
- * (per country and year, the latest fetch and the one before it) and refreshed every 30 days.
+ * (per country and year) and refreshed every 30 days.
  * The switch lives in FocusPrefs (backed up): on by default; turning it on counts from tomorrow.
  */
 object HolidayStore {
@@ -71,7 +71,7 @@ object HolidayStore {
         val day = AppLimits.today(now, tz())
         val key = "$day|${country(context)}"
         if (key == cacheKey) return cacheValue
-        val holiday = if (holidaysCount(context, day)) holidayOn(context, day, AppLimits.dayStart(now, tz())) else null
+        val holiday = if (holidaysCount(context, day)) holidayOn(context, day) else null
         val value = when {
             holiday != null -> RestDay(holiday)
             AppLimits.isWeekend(day, country(context)) -> RestDay(null)
@@ -82,8 +82,8 @@ object HolidayStore {
         return value
     }
 
-    private fun holidayOn(context: Context, day: String, dayStart: Long): Holidays.Holiday? =
-        country(context).let { cc -> Holidays.holidayOn(day, lists(context, cc, day.take(4)), dayStart, Holidays.builtIn(cc, day.take(4))) }
+    private fun holidayOn(context: Context, day: String): Holidays.Holiday? =
+        country(context).let { cc -> Holidays.holidayOn(day, lists(context, cc, day.take(4)), Holidays.builtIn(cc, day.take(4))) }
 
     /** The next public holiday from today (this year's and next year's lists), or null. */
     fun nextHoliday(context: Context, now: Long = System.currentTimeMillis()): Holidays.Holiday? {
@@ -93,7 +93,7 @@ object HolidayStore {
         val all = lists(context, cc, "$year") + lists(context, cc, "${year + 1}")
         val builtIn = Holidays.builtIn(cc, "$year") + Holidays.builtIn(cc, "${year + 1}")
         val next = Holidays.next(today, all, builtIn)
-        // Today's holiday only shows if it counts today (a list saved today waits until the next one).
+        // Today's holiday only shows if it counts today (the switch was turned on today).
         if (next?.day == today && restDay(context, now)?.holiday == null) {
             return Holidays.next(AppLimits.tomorrow(now, tz()), all, builtIn)
         }
@@ -141,24 +141,14 @@ object HolidayStore {
     private fun current(context: Context, cc: String, year: String): Holidays.Saved? =
         Holidays.fromJson(FocusState.state(context).getString(key(cc, year), null))
 
-    private fun lists(context: Context, cc: String, year: String): List<Holidays.Saved> {
-        val s = FocusState.state(context)
-        return listOfNotNull(
-            Holidays.fromJson(s.getString(key(cc, year), null)),
-            Holidays.fromJson(s.getString(key(cc, year) + "_PREV", null)),
-        )
-    }
+    private fun lists(context: Context, cc: String, year: String): List<Holidays.Saved> =
+        listOfNotNull(current(context, cc, year))
 
     private fun store(context: Context, cc: String, year: String, holidays: List<Holidays.Holiday>, now: Long) {
-        val s = FocusState.state(context)
-        val edit = s.edit()
-        val old = s.getString(key(cc, year), null)
-        // Keep the list from before today, so a refresh on a holiday doesn't hide that holiday.
-        val oldSaved = Holidays.fromJson(old)
-        if (old != null && oldSaved != null && oldSaved.fetchedAt < AppLimits.dayStart(now, tz())) {
-            edit.putString(key(cc, year) + "_PREV", old)
-        }
-        edit.putString(key(cc, year), Holidays.toJson(Holidays.Saved(now, holidays))).commit()
+        FocusState.state(context).edit()
+            .putString(key(cc, year), Holidays.toJson(Holidays.Saved(now, holidays)))
+            .remove(key(cc, year) + "_PREV")
+            .commit()
         invalidate()
     }
 

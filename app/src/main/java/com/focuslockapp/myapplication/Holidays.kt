@@ -19,8 +19,8 @@ import kotlinx.serialization.json.put
  * country code and year are sent). Only nationwide holidays count: ones marked global, or (for
  * countries such as the UK where none are) ones shared by at least half of the regions listed.
  *
- * Anti-cheat: a holiday only counts if the list was saved before that day began, so turning the
- * list on during a holiday morning doesn't bring that same day's bonus.
+ * Anti-cheat lives in the switch ([isOn]): turning holidays on counts from tomorrow. A list
+ * downloaded on the holiday itself counts that day (it's the same list for everyone).
  */
 object Holidays {
 
@@ -61,13 +61,12 @@ object Holidays {
     }
 
     /**
-     * The holiday on [day]: from [builtIn] (shipped with the app, so always known in time), else
-     * from the newest of [lists] (the same country and year, current and previous fetch) saved
-     * before [dayStart]. A list refreshed on the day itself waits a day.
+     * The holiday on [day]: from [builtIn] (shipped with the app) first, else from the newest of
+     * [lists] (the same country and year).
      */
-    fun holidayOn(day: String, lists: List<Saved>, dayStart: Long, builtIn: List<Holiday> = emptyList()): Holiday? =
+    fun holidayOn(day: String, lists: List<Saved>, builtIn: List<Holiday> = emptyList()): Holiday? =
         builtIn.firstOrNull { it.day == day }
-            ?: lists.filter { it.fetchedAt < dayStart }.maxByOrNull { it.fetchedAt }?.holidays?.firstOrNull { it.day == day }
+            ?: lists.maxByOrNull { it.fetchedAt }?.holidays?.firstOrNull { it.day == day }
 
     /** The next holiday on or after [today]. */
     fun next(today: String, lists: List<Saved>, builtIn: List<Holiday> = emptyList()): Holiday? =
