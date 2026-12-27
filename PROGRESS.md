@@ -1,7 +1,7 @@
-# omaLOCK 2.0.0 — progress
+# omaLOCK — progress
 
-**Last updated:** 23 December 2026 (2.1.0 on `omalock-2.1.0`: daily limits + improvements batch, section H)
-**Status:** code for 2.0.0 is done and on a branch. **Not released.** Icon set + palette done (section A). Next: section B — draft the Play Store listing and the Play Console checklist; then Firebase / AdMob changes, then internal testing.
+**Last updated:** 27 December 2026
+**Status:** **2.1.0 (vc 25) published on Google Play 27 Dec 2026** (internal testing first, then production). Daily limits, weekend & public-holiday bonus, Strict mode, weekly report, widget. `omalock-2.1.0` merged into `main`, tagged `v2.1.0`. Next: watch Crashlytics / vitals, raise the rollout to 100 %, post the announcement (reel r3 v3 + images in `Pictures\omaLOCK 2.1.0 announcement`).
 
 Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antigravity). This file tracks what has actually been done against it.
 
@@ -11,16 +11,16 @@ Source of the plan: the CTO review & handoff (`cto_review_and_handoff.md`, Antig
 
 | What | Where | State |
 |---|---|---|
-| App code | `C:\Users\Olamide\Desktop\MyApplication`, branch **`omalock-2.0.0`** (GitHub `akeemarikeuyo/Focus-Lock-App`) | Committed + pushed. Not merged. |
-| Last released code (1.6.1, vc 23) | branch `new_feature_branch` | `main` is stale (March 2026) — merge before/at release |
+| App code | `C:\Users\Olamide\Desktop\MyApplication`, **`main`** = 2.1.0 (tag `v2.1.0`); work branches `omalock-2.0.0`, `omalock-2.1.0` (GitHub `akeemarikeuyo/Focus-Lock-App`) | Released 27 Dec 2026 |
+| Older releases | 1.6.1 (vc 23) on `new_feature_branch`; 2.0.0 (vc 24) on `omalock-2.0.0` | Both contained in `main` now |
 | Website | `C:\Users\Olamide\Desktop\omalock-site` → GitHub `focusLockAppWebsite`, `master` | **Live** |
 | Public URLs | https://akanniola.com/omalock · /omalock/privacy · /omalock/support | **Live** (portfolio `web_portfolio` rewrites `/omalock/*` to `focus-lock-app-website.vercel.app`) |
-| Test phone | Galaxy S24 Ultra | Play 1.6.1 **uninstalled**; debug 2.0.0 installed. Play can't update it until the debug build is uninstalled. |
+| Test phone | Galaxy S24 Ultra | Play 2.1.0 installed (internal testing, 27 Dec 2026) |
 
 Do **not** work in `C:\Users\Olamide\OneDrive\Desktop\MyApplication` — it's a partial copy with a broken `.git`.
 `app/src/main/res/values/secrets.xml` (Sheets webhook) and `app/google-services.json` are gitignored; both are needed to build.
 
-Build + test: `./gradlew testDebugUnitTest assembleDebug` (101 unit tests on `omalock-2.1.0`, all passing). Release: `./gradlew bundleRelease` (R8 on).
+Build + test: `./gradlew testDebugUnitTest assembleDebug` (113 unit tests, all passing). Release: `./gradlew bundleRelease` (R8 on).
 
 ---
 
@@ -169,7 +169,7 @@ What's in it:
 **Before the 2.1.0 release (blockers):**
 - [x] (23 Dec 2026) AdMob **Rewarded** unit "Limit unlock" `ca-app-pub-4473657267431851/2788583190` (reward 1 × "Extra time", no partner bidding / SSV / frequency cap) set in `app/src/release/.../AdUnits.kt`. Debug builds keep Google's test unit.
 - [x] (24 Dec 2026) Play Console → App content → Foreground service permissions: description replaced (omaLOCK, locks + daily limits, why it can't be deferred).
-- [ ] Same form: **new video link** showing daily limits (create limit → block screen → "min left today" notification; unlisted, < 1 min). Current link is the old lock-only Short. Must be in before 2.1.0 goes for review.
+- [ ] (check) Same form: **new video link** showing daily limits (create limit → block screen → "min left today" notification; unlisted, < 1 min). Current link is the old lock-only Short. Must be in before 2.1.0 goes for review.
 - [ ] Data safety / privacy.html: no change expected (usage stays on the phone, Analytics counts only). Re-check before release.
 - [ ] Measure battery on the S24 over a full day with 2 limits. (24 Dec 2026 overnight check: omaLOCK 16.8 of 1,819 mAh in 9 h ≈ 0.9 %, background ≈ 3 mAh; the 3.6 MB data was a user-watched rewarded ad. CPU 3 min 23 s in 9 h.)
 
@@ -213,6 +213,15 @@ What's in it:
 - Users are told: Limits screen card (weekday: "Weekend & holiday bonus" explainer; rest day: "Weekend bonus today" / "Holiday bonus today: <name>"; next holiday + date), editor line under the slider ("Weekends & public holidays: 1 ad = +30 min, then 2 ads = +15 min"), block screen offer ("🎉 Weekend bonus: 1 short ad = 30 more minutes"), 5-min warning adds the bonus.
 - Nigeria: Nager has no Eid/Maulud and lists only the substitute Monday for weekend Christmas/Boxing Day, so `Holidays.BUILT_IN` ships NG dates (26 + 28 Dec 2026; Eid-el-Fitr, Eid-el-Kabir, Eid-el-Maulud 2027–2028, estimated from the moon; Christmas 2027 + substitutes). Built-in dates win over the download and count without a fetch. **Update the list every year** (check the FG declarations). India isn't covered by Nager. **Privacy policy + Data safety:** add a line that the country code is sent to date.nager.at to load public holidays.
 - 113 unit tests pass (new `HolidaysTest`, rest-day unlock tests).
+
+### I. After 2.1.0 (released 27 Dec 2026)
+- [ ] Watch Crashlytics / Android vitals; raise the staged rollout to 100 %
+- [ ] Post the announcement: reel r3 v3 (ReelFactory, dark green brand look; caption in `Pictures\omaLOCK 2.1.0 announcement\reel-r3-caption.txt`), "Out now" feed + story images, WhatsApp caption
+- [ ] Data safety re-check (expected no change); foreground-service video showing daily limits if not yet replaced
+- [ ] "Your week" store screenshot after a full week of real data
+- [ ] Yearly: update the built-in Nigeria holidays (`Holidays.BUILT_IN`) from the FG declarations
+- [ ] Time-based checks still open: "Keep this limit" on an older limit, under-limit streak, full-day battery with 2 limits
+- [ ] Optional: separate AdMob Rewarded unit "Stop lock early"
 
 ### Later (CTO P2, v2.1+)
 Multiple schedules + day-of-week, omaLOCK Pro subscription, translations, Kotlin 2.2+ / ads SDK upgrade.
